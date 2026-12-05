@@ -49,6 +49,12 @@ Eingebaute Übungen (`BUILTIN`) und Leitern (`LADDERS`) stehen im Code; ihre `id
 - Neue Posen prüfen: Galerie im Browser rendern (`drawProps(f) + drawFig(pose)` für erste/letzte Pose) und ansehen.
 - Einstieg: `data-act="info" data-id=<exId>` überall (Heute, Training «?», Plan-Editor, Leitern, Rekorde, Mehr → Übungsbibliothek). Eigene Übungen haben keine Skizze.
 
+## Trainingsablauf in Phasen (seit v4)
+- `active.phase`: `'warm'` → `'main'` → `'cool'`, dann Abschluss-Sheet («Training abschliessen»). Mit `settings.warmup = false` startet das Training direkt in `'main'` ohne Phasen.
+- Aufwärmen: «Weiter zu den Hauptübungen» oder «Aufwärmen überspringen». Haupttraining: «Weiter zum Dehnen». Dehnen: «Weiter» oder «Dehnen überspringen», «Zurück zu den Übungen». Ohne erfassten Satz fragt der Abschluss, ob verworfen werden soll.
+- `WARMUP`/`COOLDOWN`: Listen `{ex, t}`; `active.warm`/`active.cool` speichern abgehakte **Indizes** → Reihenfolge nicht ändern, nur hinten ergänzen.
+- `MOB`: Mobilitäts-/Dehnübungen (cat `warm`/`cool`, `mob:true`) mit eigener FIG/DESC. Nur in Aufwärmen/Dehnen und in der Übungsbibliothek (`openPicker(cb, title, true)`), nicht im Plan-Picker (`allEx()` ohne MOB). `exById` findet sie.
+
 ## Fachregeln
 - **Automatische Steigerung** (nur Planübungen, Einstellung `autoProg`): alle geplanten Sätze mit ≥ Ziel (und ≥ geplantem kg) → Zeitübung +5 s; gewichtsfähige Übung mit `weightProg` ab Ziel ≥ `repCap` (ohne kg) bzw. ≥ 10 (mit kg) → +2,5 kg und Ziel 6; sonst +1 Wdh. Wird direkt im Plan gespeichert.
 - **Leitern**: Stufe gilt als erreicht, wenn in einem Training ≥ `sets` Sätze mit `v ≥ target` und `kg ≥ step.kg` gemacht wurden → nächste Stufe. Manuell «Als erreicht markieren» / «Stufe zurück» möglich.
@@ -70,6 +76,7 @@ Eingebaute Übungen (`BUILTIN`) und Leitern (`LADDERS`) stehen im Code; ihre `id
 - v1: Erstauslieferung
 - v2: 8 zusätzliche Planvorlagen, Vorlagen als Liste mit Beschreibung im Pläne-Tab
 - v3: Übungsanleitungen mit animierten Strichfiguren für alle 40 Übungen, Übungsbibliothek
+- v4: Training in Phasen (Aufwärmen → Hauptübungen → Dehnen → Abschliessen, Phasen überspringbar), Anleitungen für 7 Aufwärm-/Dehnübungen
 
 ## Offene Punkte
 - Status-Leiste mit `status-bar-style=default` auf dunklem Design auf echtem Gerät prüfen (Screenshot).

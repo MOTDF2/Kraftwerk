@@ -116,6 +116,8 @@ body.locked{overflow:hidden}
 details summary{cursor:pointer;font-weight:600;list-style:none}
 details summary::-webkit-details-marker{display:none}
 .chk{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:15px}
+.chkrow{display:flex;align-items:center;gap:10px}
+.chkrow .chk{flex:1}
 .chk input{width:22px;height:22px;flex:none;-webkit-appearance:checkbox;appearance:auto;accent-color:#C6F432;padding:0}
 .ok-line{padding:10px 12px;border-radius:10px;background:#1c2309;margin-bottom:8px}
 .it-card{background:var(--surface);border-radius:14px;padding:12px;margin-bottom:10px}
@@ -134,6 +136,9 @@ ol.steps{margin:0;padding-left:22px}
 ol.steps li{margin-bottom:6px}
 ul.errs{margin:0;padding-left:20px;color:#FF9A90}
 ul.errs li{margin-bottom:4px}
+.phases{display:flex;gap:6px;margin-bottom:12px}
+.phases span{flex:1;text-align:center;font-size:13px;padding:7px 4px;border-radius:10px;background:var(--surface);color:var(--muted)}
+.phases span.on{background:var(--accent);color:var(--ink);font-weight:600}
 .pick-cat{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin:16px 0 4px}
 </style>
 </head>
@@ -311,7 +316,7 @@ const Storage = {
 
 /* ---------- Stammdaten ---------- */
 const APP_ID = 'kraftwerk', BACKUP_VERSION = 1;
-const CATS = { pull: 'Ziehen', push: 'Drücken', legs: 'Beine', core: 'Rumpf' };
+const CATS = { pull: 'Ziehen', push: 'Drücken', legs: 'Beine', core: 'Rumpf', warm: 'Aufwärmen', cool: 'Dehnen' };
 const CAT_ORDER = ['pull', 'push', 'legs', 'core'];
 const BUILTIN = [
   ['dead_hang','Dead Hang','pull','time',0], ['scap_pull','Scapula Pulls','pull','reps',0],
@@ -346,8 +351,15 @@ const LADDERS = [
   { id:'core', name:'Rumpf / L-Sit', steps:[['plank',3,60],['hollow',3,30],['knee_raise',3,12],['tuck_lsit',3,15],['leg_raise',3,10],['lsit',3,10],['ttb',3,10]] }
 ].map(l => ({ ...l, steps: l.steps.map(([ex, sets, target, kg]) => ({ ex, sets, target, kg: kg || 0 })) }));
 
-const WARMUP = ['Armkreisen 30 s', 'Scapula Pulls 10×', 'Armschwünge / Band Pull-Aparts 15×', 'Leichte Liegestütz 10×', 'Kniebeugen 15×', 'Handgelenke kreisen 30 s'];
-const COOLDOWN = ['Brust an der Wand dehnen, 30 s je Seite', 'Lat-Dehnung an der Stange 30 s', 'Hüftbeuger dehnen, 30 s je Seite', 'Unterarme dehnen 30 s'];
+/* Aufwärmen/Dehnen: Reihenfolge nicht ändern (laufendes Training speichert abgehakte Indizes) */
+const WARMUP = [{ ex: 'arm_circles', t: 'Armkreisen 30 s' }, { ex: 'scap_pull', t: 'Scapula Pulls 10×' }, { ex: 'arm_swings', t: 'Armschwünge / Band Pull-Aparts 15×' },
+  { ex: 'pushup', t: 'Leichte Liegestütz 10×' }, { ex: 'squat', t: 'Kniebeugen 15×' }, { ex: 'wrist_mob', t: 'Handgelenke mobilisieren 30 s' }];
+const COOLDOWN = [{ ex: 'chest_stretch', t: 'Brust an der Wand dehnen, 30 s je Seite' }, { ex: 'lat_stretch', t: 'Lat-Dehnung an Stange oder Tisch 30 s' },
+  { ex: 'hip_flexor', t: 'Hüftbeuger dehnen, 30 s je Seite' }, { ex: 'forearm_stretch', t: 'Unterarme dehnen, 15 s je Richtung' }];
+/* Mobilitätsübungen: nur für Aufwärmen/Dehnen und die Bibliothek, nicht in Plänen */
+const MOB = [['arm_circles', 'Armkreisen', 'warm'], ['arm_swings', 'Armschwünge / Band Pull-Aparts', 'warm'], ['wrist_mob', 'Handgelenke mobilisieren', 'warm'],
+  ['chest_stretch', 'Brustdehnung an der Wand', 'cool'], ['lat_stretch', 'Lat-Dehnung', 'cool'], ['hip_flexor', 'Hüftbeuger-Dehnung', 'cool'], ['forearm_stretch', 'Unterarm-Dehnung', 'cool']]
+  .map(([id, name, cat]) => ({ id, name, cat, type: 'time', weighted: false, mob: true }));
 
 /* ---------- Übungsskizzen: Strichfigur aus Gelenkwinkeln / IK ----------
    Pose: h = Hüfte [x,y], t = Rumpfwinkel (Hüfte→Schulter), n = Kopfwinkel, a/a2 = Arm nah/fern, l/l2 = Bein nah/fern.
@@ -399,6 +411,16 @@ const FIG = {
   tuck_lsit: { p: [['pbar', 60, 140, 110]], f: [{ h: [100, 106], t: -90, a: K(102, 110), l: [-20, 100] }] },
   lsit: { p: [['pbar', 60, 140, 110]], f: [{ h: [100, 106], t: -90, a: K(102, 110), l: [0, 0] }] }
 };
+const STAND = { h: [100, 94], t: -90, a: [90, 90], l: K(102, 148, -1), l2: K(98, 148, -1) };
+Object.assign(FIG, {
+  arm_circles: { sp: [0.7, 0.7], f: [{ ...STAND, a: [-90, -90] }, { ...STAND, a: [0, 0] }, { ...STAND, a: [90, 90] }], lb: ['Oben', 'Vorne', 'Unten'] },
+  arm_swings: { f: [{ ...STAND, a: [0, 0] }, { ...STAND, a: [175, 175] }], lb: ['Arme vorne', 'Weit nach hinten öffnen'] },
+  wrist_mob: { f: [{ h: [95, 121], t: -25, a: K(132, 148), l: K(68, 148, -1) }, { h: [103, 121], t: -22, a: K(132, 148), l: K(68, 148, -1) }], lb: ['Gewicht hinten', 'Gewicht über die Hände'] },
+  chest_stretch: { p: [['wall', 48]], f: [{ ...STAND, a: [180, 180], a2: [90, 90] }] },
+  lat_stretch: { p: [['lowbar', 150, 90]], f: [{ h: [72, 98], t: -5, n: 10, a: K(150, 90), l: K(85, 148, -1) }] },
+  hip_flexor: { f: [{ h: [90, 121], t: -90, a: [90, 90], l: K(128, 148, -1), l2: K(54, 148, -1) }, { h: [100, 123], t: -92, a: [90, 90], l: K(128, 148, -1), l2: K(54, 148, -1) }], lb: ['Aufrecht knien', 'Hüfte nach vorne'] },
+  forearm_stretch: { f: [{ ...STAND, a: [0, 0], a2: [35, -25] }] }
+});
 ['chinup', 'wide_pull', 'archer_pull', 'band_pull'].forEach(id => { FIG[id] = FIG.pullup; });
 ['diamond_push', 'archer_push'].forEach(id => { FIG[id] = FIG.pushup; });
 
@@ -444,6 +466,16 @@ const DESC = {
   tuck_lsit: { m: 'Bauch, Hüftbeuger, Trizeps', s: ['Auf Barren, Parallettes oder zwei stabilen Stühlen stützen', 'Arme gestreckt, Schultern nach unten drücken', 'Knie zur Brust ziehen, Füsse vom Boden', 'Halten'], e: ['Schultern sinken zu den Ohren', 'Arme gebeugt'], ez: ['support_hold'], hd: ['lsit'] },
   lsit: { m: 'Bauch, Hüftbeuger, Trizeps', s: ['Stütz auf Barren, Parallettes oder Stühlen', 'Arme gestreckt, Schultern nach unten', 'Beine gestreckt waagrecht nach vorne heben', 'Halten, Zehenspitzen strecken'], e: ['Knie beugen', 'Rücken rund und Schultern hochgezogen'], ez: ['tuck_lsit'] }
 };
+
+Object.assign(DESC, {
+  arm_circles: { m: 'Schultergelenk, Durchblutung', s: ['Aufrecht stehen, Arme gestreckt', 'Grosse, langsame Kreise nach vorne', 'Nach der halben Zeit die Richtung wechseln', 'Die Kreise allmählich grösser werden lassen'], e: ['Schultern hochziehen', 'Zu schnell und ruckartig'], tip: 'Die Skizze zeigt den Kreis von der Seite.' },
+  arm_swings: { m: 'Hintere Schulter, oberer Rücken', s: ['Aufrecht stehen, Arme gestreckt vor der Brust', 'Arme weit nach hinten öffnen, Schulterblätter zusammen', 'Locker im Rhythmus zurück nach vorne', 'Mit Band: Band schulterbreit halten und bis zur Brust auseinanderziehen'], e: ['Hohlkreuz', 'Ellbogen stark beugen'] },
+  wrist_mob: { m: 'Handgelenke, Unterarme', s: ['Hände verschränken und 15 s locker kreisen', 'Dann in den Vierfüssler, Hände unter den Schultern', 'Gewicht langsam nach vorne über die Hände verlagern und zurück, 10×', 'Dasselbe mit den Fingern nach hinten'], e: ['Bei Schmerz zu weit nach vorne', 'Ellbogen beugen'], tip: 'Besonders wichtig vor Liegestütz-Varianten, L-Sit und Handstand.' },
+  chest_stretch: { m: 'Brust, vordere Schulter', s: ['Seitlich neben eine Wand oder einen Türrahmen stellen', 'Den Arm gestreckt auf Schulterhöhe nach hinten an die Wand legen', 'Den Oberkörper langsam von der Wand wegdrehen, bis es in der Brust zieht', '30 s halten, Seite wechseln'], e: ['Arm zu hoch – die Schulter klemmt', 'Ruckartig drehen'] },
+  lat_stretch: { m: 'Breiter Rückenmuskel, Schultern', s: ['Stange, Tischkante oder Türrahmen etwa auf Hüfthöhe greifen', 'Arme gestreckt, Hüfte nach hinten schieben', 'Die Brust Richtung Boden sinken lassen', '30 s halten, ruhig atmen'], e: ['Rücken rund', 'Knie ganz durchgestreckt'], tip: 'Alternative: locker an der Klimmzugstange hängen.' },
+  hip_flexor: { m: 'Hüftbeuger, vorderer Oberschenkel', s: ['Ausfallschritt, hinteres Knie auf eine weiche Unterlage', 'Oberkörper aufrecht, Gesäss anspannen', 'Die Hüfte langsam nach vorne schieben, bis es vorne in der Hüfte zieht', '30 s halten, Seite wechseln'], e: ['Hohlkreuz statt Hüfte nach vorne', 'Vorderes Knie weit über die Zehen'] },
+  forearm_stretch: { m: 'Unterarme, Handgelenke', s: ['Einen Arm gestreckt nach vorne, Handfläche zeigt nach vorne', 'Mit der anderen Hand die Finger sanft zurückziehen', '15 s halten, dann Handrücken nach vorne und Finger nach unten ziehen', 'Seite wechseln'], e: ['Zu stark ziehen', 'Ellbogen beugen'] }
+});
 
 const SEG = { T: 38, N: 13, UA: 22, FA: 20, TH: 27, SH: 27, FT: 7 };
 const rad = d => d * Math.PI / 180;
@@ -593,7 +625,7 @@ function normalize(){
 /* ---------- Abfragen ---------- */
 const allEx = () => BUILTIN.concat(S.customEx);
 function exById(id){
-  return BUILTIN.find(e => e.id === id) || S.customEx.find(e => e.id === id) || { id, name: 'Unbekannte Übung', cat: 'core', type: 'reps', weighted: false };
+  return BUILTIN.find(e => e.id === id) || MOB.find(e => e.id === id) || S.customEx.find(e => e.id === id) || { id, name: 'Unbekannte Übung', cat: 'core', type: 'reps', weighted: false };
 }
 const unit = ex => ex.type === 'time' ? ' s' : '';
 const kgTxt = kg => kg ? ' +' + fmtN(kg) + ' kg' : '';
@@ -915,6 +947,7 @@ function renderMore(){
 /* ---------- Training ---------- */
 function newActive(name, planId, dayId, items){
   return { startedAt: Date.now(), planId, dayId, dayName: name, cur: 0, restEnd: null, restTotal: 0, warm: [], cool: [],
+    phase: S.settings.warmup ? 'warm' : 'main',
     entries: items.map((it, i) => ({ exId: it.exId, sets: +it.sets || 3, target: +it.target || 8, kg: +it.kg || 0, rest: +it.rest || null, planIdx: planId ? i : null, done: [] })) };
 }
 function beginWorkout(a){
@@ -937,11 +970,33 @@ function restRing(){
 function renderWorkout(){
   const a = S.active; if (!a) return;
   $('woTitle').textContent = a.dayName;
+  const ph = a.phase || 'main', withPhases = S.settings.warmup || ph !== 'main';
   let h = '';
-  if (S.settings.warmup){
+  if (withPhases){
+    h += `<div class="phases">${[['warm', 'Aufwärmen'], ['main', 'Training'], ['cool', 'Dehnen']].map(([k, l], i) =>
+      `<span class="${k === ph ? 'on' : ''}">${i + 1} ${l}</span>`).join('')}</div>`;
+  }
+  const checklist = (list, key, done) => list.map((w, i) => `<div class="chkrow"><label class="chk"><input type="checkbox" data-${key}="${i}" ${done[i] ? 'checked' : ''}>${esc(w.t)}</label><button class="qbtn" data-act="info" data-id="${w.ex}" aria-label="Anleitung">?</button></div>`).join('');
+  if (ph === 'warm'){
     const wd = WARMUP.filter((_, i) => a.warm[i]).length;
-    h += `<details class="card" ${wd < WARMUP.length && !a.entries.some(e => e.done.length) ? 'open' : ''}><summary class="row"><span>Aufwärmen</span><span class="muted small">${wd}/${WARMUP.length}</span></summary>
-      ${WARMUP.map((w, i) => `<label class="chk"><input type="checkbox" data-warm="${i}" ${a.warm[i] ? 'checked' : ''}>${esc(w)}</label>`).join('')}</details>`;
+    h += `<div class="card"><div class="row"><h2 style="margin:0">Aufwärmen</h2><span class="muted small">${wd}/${WARMUP.length}</span></div>
+      <p class="muted small" style="margin:4px 0 6px">Etwa 5 Minuten. Hake ab, was du gemacht hast.</p>${checklist(WARMUP, 'warm', a.warm)}</div>`;
+    if (a.entries.length) h += `<div class="card"><div class="muted small" style="margin-bottom:4px">Danach</div>${a.entries.map(x => { const ex = exById(x.exId);
+      return `<div class="row" style="padding:4px 0"><span>${esc(ex.name)}</span><span class="acc">${fmtTarget(ex, x)}</span></div>`; }).join('')}</div>`;
+    h += `<button class="btn-acc big" data-act="phase" data-id="main">Weiter zu den Hauptübungen</button>
+      <button class="btn" data-act="phase" data-id="main">Aufwärmen überspringen</button>
+      <div style="height:22px"></div><button class="btn-danger" data-act="woDiscard">Training verwerfen</button>`;
+    $('woBody').innerHTML = h; return;
+  }
+  if (ph === 'cool'){
+    const cd = COOLDOWN.filter((_, i) => a.cool[i]).length;
+    h += `<div class="card"><div class="row"><h2 style="margin:0">Dehnen</h2><span class="muted small">${cd}/${COOLDOWN.length}</span></div>
+      <p class="muted small" style="margin:4px 0 6px">Ruhig atmen, nicht federn. Hake ab, was du gemacht hast.</p>${checklist(COOLDOWN, 'cool', a.cool)}</div>
+      <button class="btn-acc big" data-act="woFinish">Weiter</button>
+      <button class="btn" data-act="woFinish">Dehnen überspringen</button>
+      <button class="btn" data-act="phase" data-id="main">Zurück zu den Übungen</button>
+      <div style="height:22px"></div><button class="btn-danger" data-act="woDiscard">Training verwerfen</button>`;
+    $('woBody').innerHTML = h; return;
   }
   const e = a.entries[a.cur];
   if (e){
@@ -962,12 +1017,8 @@ function renderWorkout(){
   h += `<div class="card"><h2>Übungen</h2>${a.entries.map((x, i) => { const ex = exById(x.exId), full = x.done.length >= x.sets;
     return `<button class="wo-ex ${i === a.cur ? 'cur' : ''}" data-act="goEx" data-i="${i}"><span class="nm">${full ? '<span class="acc">✓</span> ' : ''}${esc(ex.name)}<br><span class="muted small">${fmtTarget(ex, x)}</span></span><span class="muted">${x.done.length}/${x.sets}</span></button>`; }).join('')}
     <button class="btn" data-act="woAdd" style="margin-top:10px">Übung hinzufügen</button></div>`;
-  if (S.settings.warmup){
-    const cd = COOLDOWN.filter((_, i) => a.cool[i]).length;
-    h += `<details class="card"><summary class="row"><span>Dehnen zum Schluss</span><span class="muted small">${cd}/${COOLDOWN.length}</span></summary>
-      ${COOLDOWN.map((w, i) => `<label class="chk"><input type="checkbox" data-cool="${i}" ${a.cool[i] ? 'checked' : ''}>${esc(w)}</label>`).join('')}</details>`;
-  }
-  h += `<button class="btn-acc big" data-act="woFinish">Training beenden</button><div style="height:10px"></div><button class="btn-danger" data-act="woDiscard">Training verwerfen</button>`;
+  h += (withPhases ? `<button class="btn-acc big" data-act="phase" data-id="cool">Weiter zum Dehnen</button>` : `<button class="btn-acc big" data-act="woFinish">Training beenden</button>`)
+    + `<div style="height:22px"></div><button class="btn-danger" data-act="woDiscard">Training verwerfen</button>`;
   $('woBody').innerHTML = h;
   tick();
 }
@@ -1064,7 +1115,7 @@ function renderFinish(){
     <div class="metric"><div class="l">Wiederholungen</div><div class="v">${reps}</div></div>
     <div class="metric"><div class="l">Übungen</div><div class="v">${a.entries.filter(e => e.done.length).length}</div></div></div>
     <label class="f" for="finNotes">Notiz (optional)</label><textarea id="finNotes" placeholder="Schulter links zwickt bei Dips"></textarea>
-    <div style="height:14px"></div><button class="btn-acc big" data-act="finSave">Speichern</button><div style="height:10px"></div><button class="btn" data-act="finBack">Zurück zum Training</button>`;
+    <div style="height:14px"></div><button class="btn-acc big" data-act="finSave">Training abschliessen</button><div style="height:10px"></div><button class="btn" data-act="finBack">Zurück</button>`;
 }
 
 /* ---------- Detail, Picker ---------- */
@@ -1076,7 +1127,8 @@ function renderSess(){
     ${s.notes ? `<div class="card"><div class="muted small">Notiz</div>${esc(s.notes)}</div>` : ''}
     <div style="height:10px"></div><button class="btn-danger" data-act="sessDel">Eintrag löschen</button>`;
 }
-function openPicker(cb, title){ pickCb = cb; $('pickTitle').textContent = title || 'Übung wählen'; $('pickQ').value = ''; renderPick(); openSheet('sheet-pick'); }
+let pickLib = false;
+function openPicker(cb, title, lib){ pickCb = cb; pickLib = !!lib; $('pickTitle').textContent = title || 'Übung wählen'; $('pickQ').value = ''; renderPick(); openSheet('sheet-pick'); }
 
 /* ---------- Übungsanleitung ---------- */
 let infoEx = null, figRaf = null, figT0 = 0, figPaused = false, figPauseAt = 0;
@@ -1116,8 +1168,8 @@ function renderInfo(){
 }
 function renderPick(){
   const q = $('pickQ').value.trim().toLowerCase();
-  const list = allEx().filter(e => !e.deleted && (!q || e.name.toLowerCase().includes(q)));
-  $('pickList').innerHTML = CAT_ORDER.map(c => { const l = list.filter(e => e.cat === c); if (!l.length) return '';
+  const list = (pickLib ? MOB.concat(allEx()) : allEx()).filter(e => !e.deleted && (!q || e.name.toLowerCase().includes(q)));
+  $('pickList').innerHTML = (pickLib ? ['warm'].concat(CAT_ORDER, ['cool']) : CAT_ORDER).map(c => { const l = list.filter(e => e.cat === c); if (!l.length) return '';
     return `<div class="pick-cat">${CATS[c]}</div><div class="list">${l.map(e => `<button class="li" data-act="pickEx" data-id="${e.id}"><span>${esc(e.name)}</span><span class="muted small">${e.type === 'time' ? 'Sek.' : 'Wdh.'}${e.weighted ? ' · +kg' : ''}</span></button>`).join('')}</div>`; }).join('')
     || '<p class="muted">Keine Übung gefunden.</p>';
 }
@@ -1188,7 +1240,7 @@ document.addEventListener('click', ev => {
       else { figPaused = true; figPauseAt = (performance.now() - figT0) / 1000; }
       break;
     }
-    case 'library': openPicker(exId => openInfo(exId), 'Übungsbibliothek'); break;
+    case 'library': openPicker(exId => openInfo(exId), 'Übungsbibliothek', true); break;
     case 'resume': openWorkout(); break;
     case 'selDay': selDayId = id; renderToday(); break;
     case 'start': { const p = activePlan(), d = p && p.days.find(x => x.id === id); if (d) beginWorkout(newActive(d.name, p.id, d.id, d.items)); break; }
@@ -1265,6 +1317,7 @@ document.addEventListener('click', ev => {
     case 'restAdd': if (a && a.restEnd){ const d = +el.dataset.v; a.restEnd = Math.max(Date.now(), a.restEnd + d * 1000); a.restTotal = Math.max(1, a.restTotal + d); restBeeped = false; save('active'); tick(); } break;
     case 'restSkip': if (a){ a.restEnd = null; save('active'); renderWorkout(); } break;
     case 'woDiscard': if (confirm('Training verwerfen? Die erfassten Sätze gehen verloren.')){ S.active = null; save('active'); closeSheet('sheet-wo'); keepAwake(false); renderToday(); } break;
+    case 'phase': if (a){ if (sw) stopSw(); if (id === 'cool') a.restEnd = null; a.phase = id; save('active'); renderWorkout(); $('sheet-wo').scrollTop = 0; } break;
     case 'woFinish':
       if (!a) break;
       if (!a.entries.some(e => e.done.length)){ if (confirm('Noch kein Satz erfasst. Training verwerfen?')){ S.active = null; save('active'); closeSheet('sheet-wo'); keepAwake(false); renderToday(); } break; }
@@ -1285,8 +1338,8 @@ document.addEventListener('change', ev => {
   if (t.id === 'importFile'){ if (t.files && t.files[0]) importBackup(t.files[0]); return; }
   if (t.id === 'statEx'){ statEx = t.value; renderStats(); return; }
   if (t.id === 'kgIn'){ const k = parseNum(t.value); wv.kg = isNaN(k) ? 0 : Math.max(0, k); return; }
-  if (t.dataset.warm != null && S.active){ S.active.warm[+t.dataset.warm] = t.checked; save('active'); return; }
-  if (t.dataset.cool != null && S.active){ S.active.cool[+t.dataset.cool] = t.checked; save('active'); return; }
+  if (t.dataset.warm != null && S.active){ S.active.warm[+t.dataset.warm] = t.checked; save('active'); renderWorkout(); return; }
+  if (t.dataset.cool != null && S.active){ S.active.cool[+t.dataset.cool] = t.checked; save('active'); renderWorkout(); return; }
   if (t.dataset.set){
     const k = t.dataset.set;
     if (t.type === 'checkbox') S.settings[k] = t.checked;
