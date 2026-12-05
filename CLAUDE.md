@@ -59,6 +59,7 @@ Eingebaute Übungen (`BUILTIN`) und Leitern (`LADDERS`) stehen im Code; ihre `id
 - **Automatische Steigerung** (nur Planübungen, Einstellung `autoProg`): alle geplanten Sätze mit ≥ Ziel (und ≥ geplantem kg) → Zeitübung +5 s; gewichtsfähige Übung mit `weightProg` ab Ziel ≥ `repCap` (ohne kg) bzw. ≥ 10 (mit kg) → +2,5 kg und Ziel 6; sonst +1 Wdh. Wird direkt im Plan gespeichert.
 - **Leitern**: Stufe gilt als erreicht, wenn in einem Training ≥ `sets` Sätze mit `v ≥ target` und `kg ≥ step.kg` gemacht wurden → nächste Stufe. Manuell «Als erreicht markieren» / «Stufe zurück» möglich.
 - **Rekorde**: werden beim Speichern gegen alle bisherigen Einträge (inkl. Max-Tests) verglichen; erste Einträge zählen nicht als Rekord.
+- **Max-Tests löschen**: einzeln über den Eintrag (Statistik oder Max-Test-Sheet antippen → «Eintrag löschen»), alle über «Alle Max-Tests zurücksetzen» in Statistik → Max-Tests (löscht nur `type:'test'`, Trainings bleiben; Rekorde rechnen danach ohne die Tests).
 - **Nächster Tag**: Tag nach dem zuletzt trainierten Tag des aktiven Plans (rotierend).
 - **Serie**: aufeinanderfolgende Kalenderwochen (Mo–So) mit mind. einem Eintrag; laufende Woche ohne Eintrag bricht die Serie noch nicht.
 - Pausen-Timer rechnet mit Endzeit (`restEnd`), stimmt also auch nach Hintergrund.
@@ -77,6 +78,7 @@ Eingebaute Übungen (`BUILTIN`) und Leitern (`LADDERS`) stehen im Code; ihre `id
 - v2: 8 zusätzliche Planvorlagen, Vorlagen als Liste mit Beschreibung im Pläne-Tab
 - v3: Übungsanleitungen mit animierten Strichfiguren für alle 40 Übungen, Übungsbibliothek
 - v4: Training in Phasen (Aufwärmen → Hauptübungen → Dehnen → Abschliessen, Phasen überspringbar), Anleitungen für 7 Aufwärm-/Dehnübungen
+- v5: Max-Tests zurücksetzen (alle) und einzeln löschen auch aus dem Max-Test-Sheet
 
 ## Offene Punkte
 - Status-Leiste mit `status-bar-style=default` auf dunklem Design auf echtem Gerät prüfen (Screenshot).

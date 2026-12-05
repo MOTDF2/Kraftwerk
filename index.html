@@ -908,6 +908,8 @@ function renderStats(){
   h += `<div class="card"><div class="row"><h2 style="margin:0">Max-Tests</h2><button class="btn sm" data-act="openTest">Test erfassen</button></div>
     ${tests.length ? '<div class="list">' + tests.slice(0, 6).map(s => { const e = s.entries[0], ex = exById(e.exId), d = e.sets[0];
       return `<button class="li" data-act="openSess" data-id="${s.id}"><span>${esc(ex.name)}<br><span class="muted small">${fmtDateY(s.date)}</span></span><span class="acc">${fmtVal(ex, d.v)}${kgTxt(d.kg)}</span></button>`; }).join('') + '</div>'
+      + `<p class="muted small" style="margin:8px 0">${tests.length > 6 ? `Die letzten 6 von ${tests.length} Tests. ` : ''}Einen Test antippen, um ihn zu löschen.</p>
+         <button class="btn sm" data-act="testsReset" style="color:#FF9A90">Alle Max-Tests zurücksetzen</button>`
       : `<p class="muted small">Alle ${Math.round(S.settings.testDays / 7)} Wochen einen Satz bis zum Versagen – zeigt den echten Fortschritt.</p>`}</div>`;
   // Verlauf
   const ss = sortedSessions().filter(s => s.type !== 'test');
@@ -1179,7 +1181,8 @@ function renderTestList(){
   sel.innerHTML = CAT_ORDER.map(c => `<optgroup label="${CATS[c]}">${opts.filter(e => e.cat === c).map(e => `<option value="${e.id}" ${e.id === cur ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</optgroup>`).join('');
   const tests = sortedSessions().filter(s => s.type === 'test').slice(0, 8);
   $('testList').innerHTML = tests.length ? `<div class="muted small">Bisherige Tests</div><div class="list">${tests.map(s => { const e = s.entries[0], ex = exById(e.exId);
-    return `<div class="li"><span>${esc(ex.name)}<br><span class="muted small">${fmtDateY(s.date)}</span></span><span class="acc">${fmtVal(ex, e.sets[0].v)}${kgTxt(e.sets[0].kg)}</span></div>`; }).join('')}</div>` : '';
+    return `<button class="li" data-act="openSess" data-id="${s.id}"><span>${esc(ex.name)}<br><span class="muted small">${fmtDateY(s.date)}</span></span><span class="acc">${fmtVal(ex, e.sets[0].v)}${kgTxt(e.sets[0].kg)}</span></button>`; }).join('')}</div>
+    <p class="muted small">Antippen zum Ansehen oder Löschen. Alle zurücksetzen: Statistik → Max-Tests.</p>` : '';
 }
 function renderBwList(){
   const l = S.bw.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 15);
@@ -1276,7 +1279,13 @@ document.addEventListener('click', ev => {
     case 'metric': statMetric = id; renderStats(); break;
     case 'histMore': histLimit += 20; renderStats(); break;
     case 'openSess': openSessId = id; renderSess(); openSheet('sheet-sess'); break;
-    case 'sessDel': if (confirm('Diesen Eintrag endgültig löschen?')){ S.sessions = S.sessions.filter(s => s.id !== openSessId); save('sessions'); closeSheet('sheet-sess'); renderAll(); } break;
+    case 'testsReset': {
+      const n = S.sessions.filter(s => s.type === 'test').length; if (!n) break;
+      if (confirm(`Alle ${n} Max-Tests endgültig löschen? Trainings bleiben erhalten. Das lässt sich nicht rückgängig machen (ausser mit einer Sicherung).`)){
+        S.sessions = S.sessions.filter(s => s.type !== 'test'); save('sessions'); renderAll(); toast('Max-Tests zurückgesetzt');
+      } break;
+    }
+    case 'sessDel': if (confirm('Diesen Eintrag endgültig löschen?')){ S.sessions = S.sessions.filter(s => s.id !== openSessId); save('sessions'); closeSheet('sheet-sess'); renderAll(); if (!$('sheet-test').hidden) renderTestList(); } break;
     /* Pläne */
     case 'planActive': S.activePlanId = id; selDayId = null; save('activePlanId'); renderPlans(); renderToday(); toast('Plan aktiviert'); break;
     case 'planEdit': editPlanId = id; renderPlanEditor(); openSheet('sheet-plan'); break;
