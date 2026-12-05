@@ -25,7 +25,7 @@ Private Offline-PWA für Training mit eigenem Körpergewicht inkl. Klimmzüge un
 | `customEx` | `[{id:'c_…', name, cat:'pull'|'push'|'legs'|'core', type:'reps'|'time', weighted, deleted?}]` |
 | `plans` | `[{id, name, days:[{id, name, items:[{exId, sets, target, kg, rest|null}]}]}]` |
 | `activePlanId` | id des aktiven Plans |
-| `sessions` | `[{id, date ISO, type:'workout'|'test', planId, dayId, dayName, dur s, notes, entries:[{exId, sets:[{v, kg}]}]}]` (`v` = Wdh. oder Sekunden) |
+| `sessions` | `[{id, date ISO, type:'workout'|'test', planId, dayId, dayName, dur s, notes, entries:[{exId, sets:[{v, kg}]}], prog?}]` (`v` = Wdh. oder Sekunden; `prog` seit v8, siehe Fachregeln) |
 | `bw` | `[{date 'YYYY-MM-DD', kg}]` (max. ein Eintrag pro Tag) |
 | `settings` | `{rest, sound, soundSilent, wake, autoProg, weightProg, repCap, warmup, backupDays, testDays}` – Defaults in `DEF_SETTINGS`, neue Felder immer mit Default |
 | `ladders` | `{ladderId: Index der aktuellen Stufe}` |
@@ -61,6 +61,7 @@ Eingebaute Übungen (`BUILTIN`) und Leitern (`LADDERS`) stehen im Code; ihre `id
 
 ## Fachregeln
 - **Automatische Steigerung** (nur Planübungen, Einstellung `autoProg`): alle geplanten Sätze mit ≥ Ziel (und ≥ geplantem kg) → Zeitübung +5 s; gewichtsfähige Übung mit `weightProg` ab Ziel ≥ `repCap` (ohne kg) bzw. ≥ 10 (mit kg) → +2,5 kg und Ziel 6; sonst +1 Wdh. Wird direkt im Plan gespeichert.
+- **Steigerung hängt an gespeicherten Trainings** (seit v8): Jedes Training speichert in `prog` seine Änderungen: `{k:'item', planId, dayId, i, exId, from:{target,kg}, to:{target,kg}}` bzw. `{k:'ladder', id, from, to}`. Beim Löschen (`revertProg`): Wert steht noch auf `to` → zurück auf `from`; sonst bei gleichem Gewicht nur den eigenen Schritt abziehen (funktioniert in beliebiger Lösch-Reihenfolge); Gewichtssprünge und Leitern nur bei exakter Übereinstimmung, sonst Hinweis «bitte im Plan prüfen». Trainings vor v8 haben kein `prog` → nichts wird zurückgenommen.
 - **Leitern**: Stufe gilt als erreicht, wenn in einem Training ≥ `sets` Sätze mit `v ≥ target` und `kg ≥ step.kg` gemacht wurden → nächste Stufe. Manuell «Als erreicht markieren» / «Stufe zurück» möglich.
 - **Rekorde**: werden beim Speichern gegen alle bisherigen Einträge (inkl. Max-Tests) verglichen; erste Einträge zählen nicht als Rekord.
 - **Max-Tests löschen**: einzeln über den Eintrag (Statistik oder Max-Test-Sheet antippen → «Eintrag löschen»), alle über «Alle Max-Tests zurücksetzen» in Statistik → Max-Tests (löscht nur `type:'test'`, Trainings bleiben; Rekorde rechnen danach ohne die Tests).
@@ -87,6 +88,7 @@ Eingebaute Übungen (`BUILTIN`) und Leitern (`LADDERS`) stehen im Code; ihre `id
 - v5: Max-Tests zurücksetzen (alle) und einzeln löschen auch aus dem Max-Test-Sheet
 - v6: Leiter-Button auf Heute entfernt; freies Training: Übungen vor dem Start wählen
 - v7: Countdown statt Stoppuhr bei Zeitübungen; Signalton auf iOS robuster entsperrt, Einstellung «Ton auch bei Stummschaltung»
+- v8: Gelöschtes Training nimmt seine automatischen Steigerungen und Leiterstufen zurück
 
 ## Offene Punkte
 - Status-Leiste mit `status-bar-style=default` auf dunklem Design auf echtem Gerät prüfen (Screenshot).

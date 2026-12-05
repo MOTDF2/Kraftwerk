@@ -1088,7 +1088,7 @@ setInterval(tick, 250);
 function finishResult(){
   const a = S.active, notes = ($('finNotes') ? $('finNotes').value.trim() : '');
   const entries = a.entries.filter(e => e.done.length).map(e => ({ exId: e.exId, sets: e.done.map(d => ({ v: d.v, kg: d.kg || 0 })) }));
-  const before = bests(), msgs = [];
+  const before = bests(), msgs = [], prog = [];
   entries.forEach(e => {
     const bf = before[e.exId], ex = exById(e.exId); if (!bf) return;
     const mv = Math.max(...e.sets.map(d => d.v)), mk = Math.max(...e.sets.map(d => d.kg));
@@ -1103,11 +1103,12 @@ function finishResult(){
       const it = day.items[e.planIdx]; if (!it || it.exId !== e.exId) return;
       const ok = e.done.length >= e.sets && e.done.slice(0, e.sets).every(d => d.v >= e.target && (d.kg || 0) >= e.kg);
       if (!ok) return;
-      const ex = exById(e.exId);
-      if (ex.type === 'time'){ it.target = e.target + 5; msgs.push(`${esc(ex.name)}: nächstes Mal ${it.sets}×${it.target} s`); return; }
-      if (ex.weighted && S.settings.weightProg && e.target >= (e.kg > 0 ? 10 : S.settings.repCap)){
+      const ex = exById(e.exId), from = { target: it.target, kg: it.kg || 0 };
+      if (ex.type === 'time'){ it.target = e.target + 5; msgs.push(`${esc(ex.name)}: nächstes Mal ${it.sets}×${it.target} s`); }
+      else if (ex.weighted && S.settings.weightProg && e.target >= (e.kg > 0 ? 10 : S.settings.repCap)){
         it.kg = e.kg + 2.5; it.target = 6; msgs.push(`${esc(ex.name)}: nächstes Mal ${it.sets}×6 mit +${fmtN(it.kg)} kg`);
       } else { it.target = e.target + 1; it.kg = e.kg; msgs.push(`${esc(ex.name)}: nächstes Mal ${fmtTarget(ex, it)}`); }
+      prog.push({ k: 'item', planId: plan.id, dayId: day.id, i: e.planIdx, exId: e.exId, from, to: { target: it.target, kg: it.kg || 0 } });
     });
   }
   // Leitern
@@ -1116,12 +1117,34 @@ function finishResult(){
     const e = entries.find(x => x.exId === st.ex); if (!e) return;
     if (e.sets.filter(d => d.v >= st.target && d.kg >= st.kg).length >= st.sets){
       S.ladders[l.id] = idx + 1; const nx = l.steps[idx + 1];
+      prog.push({ k: 'ladder', id: l.id, from: idx, to: idx + 1 });
       msgs.push(`Leiter ${esc(l.name)}: Stufe ${idx + 1} geschafft${nx ? ' – weiter mit ' + esc(exById(nx.ex).name) : ' – Leiter abgeschlossen'}`);
     }
   });
   const sess = { id: uid(), date: new Date(a.startedAt).toISOString(), type: 'workout', planId: a.planId, dayId: a.dayId, dayName: a.dayName,
     dur: Math.round((Date.now() - a.startedAt) / 1000), notes, entries };
+  if (prog.length) sess.prog = prog;
   return { sess, msgs };
+}
+/* Beim Löschen eines Trainings dessen Steigerungen (Plan-Ziele, Leiterstufen) zurücknehmen –
+   aber nur, wenn der Wert noch genau so steht (nicht inzwischen von Hand oder einem späteren Training geändert). */
+function revertProg(s){
+  let n = 0, skipped = 0;
+  (s.prog || []).slice().reverse().forEach(p => {
+    if (p.k === 'item'){
+      const day = (S.plans.find(x => x.id === p.planId) || { days: [] }).days.find(d => d.id === p.dayId); if (!day) return;
+      let it = day.items[p.i];
+      if (!it || it.exId !== p.exId) it = day.items.find(x => x.exId === p.exId && x.target === p.to.target && (x.kg || 0) === p.to.kg);
+      if (it && it.target === p.to.target && (it.kg || 0) === p.to.kg){ it.target = p.from.target; it.kg = p.from.kg; n++; }
+      // Inzwischen anders (spätere Steigerung oder anderes Training gelöscht), gleiches Gewicht: nur den Schritt dieses Trainings abziehen
+      else if (it && p.from.kg === p.to.kg && (it.kg || 0) === p.to.kg && it.target - (p.to.target - p.from.target) >= 1){ it.target -= p.to.target - p.from.target; n++; }
+      else skipped++;
+    } else if (p.k === 'ladder'){
+      if ((S.ladders[p.id] || 0) === p.to){ S.ladders[p.id] = p.from; n++; } else skipped++;
+    }
+  });
+  if (n){ save('plans'); save('ladders'); }
+  return { n, skipped };
 }
 function renderFinish(){
   const a = S.active;
@@ -1329,7 +1352,10 @@ document.addEventListener('click', ev => {
         S.sessions = S.sessions.filter(s => s.type !== 'test'); save('sessions'); renderAll(); toast('Max-Tests zurückgesetzt');
       } break;
     }
-    case 'sessDel': if (confirm('Diesen Eintrag endgültig löschen?')){ S.sessions = S.sessions.filter(s => s.id !== openSessId); save('sessions'); closeSheet('sheet-sess'); renderAll(); if (!$('sheet-test').hidden) renderTestList(); } break;
+    case 'sessDel': if (confirm('Diesen Eintrag endgültig löschen?' + ((S.sessions.find(s => s.id === openSessId) || {}).prog ? ' Die Steigerungen aus diesem Training werden zurückgenommen.' : ''))){
+      const ds = S.sessions.find(s => s.id === openSessId), rv = ds ? revertProg(ds) : { n: 0, skipped: 0 };
+      if (rv.n || rv.skipped) toast(rv.skipped ? `${rv.n} Steigerung(en) zurückgenommen, ${rv.skipped} inzwischen geändert – bitte im Plan prüfen` : `${rv.n} Steigerung(en) zurückgenommen`);
+      S.sessions = S.sessions.filter(s => s.id !== openSessId); save('sessions'); closeSheet('sheet-sess'); renderAll(); if (!$('sheet-test').hidden) renderTestList(); } break;
     /* Pläne */
     case 'planActive': S.activePlanId = id; selDayId = null; save('activePlanId'); renderPlans(); renderToday(); toast('Plan aktiviert'); break;
     case 'planEdit': editPlanId = id; renderPlanEditor(); openSheet('sheet-plan'); break;
