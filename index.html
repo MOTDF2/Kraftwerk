@@ -257,6 +257,15 @@ ul.errs li{margin-bottom:4px}
   <button class="btn-acc" data-act="exSave">Übung anlegen</button>
 </div>
 
+<!-- Freies Training zusammenstellen -->
+<div class="sheet" id="sheet-free" hidden>
+  <div class="sheet-head">
+    <button class="icon-btn" data-act="closeSheet" data-id="sheet-free" aria-label="Schliessen"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2>Freies Training</h2>
+  </div>
+  <div id="freeBody"></div>
+</div>
+
 <!-- Übung wählen -->
 <div class="sheet" id="sheet-pick" hidden>
   <div class="sheet-head">
@@ -762,7 +771,7 @@ function renderToday(){
     <div class="metric"><div class="l">Trainings diese Woche</div><div class="v">${ws.count}</div></div>
     <div class="metric"><div class="l">Klimmzug-Rekord</div><div class="v">${b.pullup ? b.pullup.maxV : '–'}</div></div>
     <div class="metric"><div class="l">Dips-Rekord</div><div class="v">${b.dips ? b.dips.maxV : '–'}</div></div></div>`;
-  h += `<button class="btn" data-act="startLadder">Leiter-Training starten</button><button class="btn" data-act="startFree">Freies Training</button>`;
+  h += `<button class="btn" data-act="startFree">Freies Training</button>`;
   $('page-today').innerHTML = h;
 }
 
@@ -1129,6 +1138,21 @@ function renderSess(){
     ${s.notes ? `<div class="card"><div class="muted small">Notiz</div>${esc(s.notes)}</div>` : ''}
     <div style="height:10px"></div><button class="btn-danger" data-act="sessDel">Eintrag löschen</button>`;
 }
+/* Freies Training: Übungen vor dem Start (vor dem Aufwärmen) wählen */
+let freeItems = [];
+function renderFree(){
+  let h = `<p class="muted small">Wähle die Übungen für heute. Danach startet das Training ${S.settings.warmup ? 'mit dem Aufwärmen' : ''}.</p>`;
+  freeItems.forEach((it, i) => { const ex = exById(it.exId);
+    h += `<div class="it-card"><div class="row"><span style="display:flex;gap:8px;align-items:center;min-width:0"><button class="qbtn" data-act="info" data-id="${it.exId}" aria-label="Anleitung">?</button><b>${esc(ex.name)}</b></span><div class="mini"><button data-act="freeUp" data-i="${i}" aria-label="Nach oben">↑</button><button data-act="freeDown" data-i="${i}" aria-label="Nach unten">↓</button><button data-act="freeDel" data-i="${i}" aria-label="Entfernen">✕</button></div></div>
+      <div class="it-grid" style="grid-template-columns:repeat(3,1fr)">
+        <div><label>Sätze</label><input type="text" inputmode="numeric" data-free="${i}" data-k="sets" value="${it.sets}"></div>
+        <div><label>Ziel ${ex.type === 'time' ? '(s)' : '(Wdh.)'}</label><input type="text" inputmode="numeric" data-free="${i}" data-k="target" value="${it.target}"></div>
+        <div><label>+kg</label>${ex.weighted ? `<input type="text" inputmode="decimal" data-free="${i}" data-k="kg" value="${it.kg ? fmtN(it.kg) : ''}" placeholder="0">` : '<input type="text" disabled placeholder="–">'}</div>
+      </div></div>`; });
+  h += `<button class="btn" data-act="freeAdd">Übung hinzufügen</button><div style="height:14px"></div>
+    <button class="btn-acc big" data-act="freeGo" ${freeItems.length ? '' : 'disabled style="opacity:.4"'}>Training starten</button>`;
+  $('freeBody').innerHTML = h;
+}
 let pickLib = false;
 function openPicker(cb, title, lib){ pickCb = cb; pickLib = !!lib; $('pickTitle').textContent = title || 'Übung wählen'; $('pickQ').value = ''; renderPick(); openSheet('sheet-pick'); }
 
@@ -1247,7 +1271,12 @@ document.addEventListener('click', ev => {
     case 'resume': openWorkout(); break;
     case 'selDay': selDayId = id; renderToday(); break;
     case 'start': { const p = activePlan(), d = p && p.days.find(x => x.id === id); if (d) beginWorkout(newActive(d.name, p.id, d.id, d.items)); break; }
-    case 'startFree': beginWorkout(newActive('Freies Training', null, null, [])); break;
+    case 'startFree': freeItems = []; renderFree(); openSheet('sheet-free'); break;
+    case 'freeAdd': openPicker(exId => { const ex = exById(exId); freeItems.push({ exId, sets: 3, target: ex.type === 'time' ? 30 : 8, kg: 0 }); renderFree(); }); break;
+    case 'freeDel': freeItems.splice(+el.dataset.i, 1); renderFree(); break;
+    case 'freeUp': case 'freeDown': { const i = +el.dataset.i, j = act === 'freeUp' ? i - 1 : i + 1;
+      if (j >= 0 && j < freeItems.length){ [freeItems[i], freeItems[j]] = [freeItems[j], freeItems[i]]; renderFree(); } break; }
+    case 'freeGo': if (!freeItems.length) break; closeSheet('sheet-free'); beginWorkout(newActive('Freies Training', null, null, freeItems)); break;
     case 'startLadder': {
       const items = LADDERS.map(l => l.steps[S.ladders[l.id] || 0]).filter(Boolean).map(s => ({ exId: s.ex, sets: s.sets, target: s.target, kg: s.kg }));
       if (!items.length){ toast('Alle Leitern abgeschlossen'); break; }
@@ -1349,6 +1378,13 @@ document.addEventListener('change', ev => {
   if (t.id === 'kgIn'){ const k = parseNum(t.value); wv.kg = isNaN(k) ? 0 : Math.max(0, k); return; }
   if (t.dataset.warm != null && S.active){ S.active.warm[+t.dataset.warm] = t.checked; save('active'); renderWorkout(); return; }
   if (t.dataset.cool != null && S.active){ S.active.cool[+t.dataset.cool] = t.checked; save('active'); renderWorkout(); return; }
+  if (t.dataset.free != null){
+    const it = freeItems[+t.dataset.free]; if (!it) return;
+    const k = t.dataset.k, n = parseNum(t.value);
+    if (k === 'kg') it.kg = n > 0 ? n : 0;
+    else if (n > 0) it[k] = Math.round(n);
+    renderFree(); return;
+  }
   if (t.dataset.set){
     const k = t.dataset.set;
     if (t.type === 'checkbox') S.settings[k] = t.checked;

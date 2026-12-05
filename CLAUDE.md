@@ -55,6 +55,10 @@ Eingebaute Übungen (`BUILTIN`) und Leitern (`LADDERS`) stehen im Code; ihre `id
 - `WARMUP`/`COOLDOWN`: Listen `{ex, t}`; `active.warm`/`active.cool` speichern abgehakte **Indizes** → Reihenfolge nicht ändern, nur hinten ergänzen.
 - `MOB`: Mobilitäts-/Dehnübungen (cat `warm`/`cool`, `mob:true`) mit eigener FIG/DESC. Nur in Aufwärmen/Dehnen und in der Übungsbibliothek (`openPicker(cb, title, true)`), nicht im Plan-Picker (`allEx()` ohne MOB). `exById` findet sie.
 
+## Trainingsstart
+- Heute: Plantag «Training starten» und «Freies Training». Leiter-Training startet nur im Reiter Leitern (`startLadder`).
+- Freies Training: Sheet `sheet-free` zum Zusammenstellen (Übungen, Sätze, Ziel, +kg, Reihenfolge) **vor** dem Start; erst «Training starten» legt `active` an (Phase Aufwärmen). `freeItems` liegt nur im Speicher.
+
 ## Fachregeln
 - **Automatische Steigerung** (nur Planübungen, Einstellung `autoProg`): alle geplanten Sätze mit ≥ Ziel (und ≥ geplantem kg) → Zeitübung +5 s; gewichtsfähige Übung mit `weightProg` ab Ziel ≥ `repCap` (ohne kg) bzw. ≥ 10 (mit kg) → +2,5 kg und Ziel 6; sonst +1 Wdh. Wird direkt im Plan gespeichert.
 - **Leitern**: Stufe gilt als erreicht, wenn in einem Training ≥ `sets` Sätze mit `v ≥ target` und `kg ≥ step.kg` gemacht wurden → nächste Stufe. Manuell «Als erreicht markieren» / «Stufe zurück» möglich.
@@ -79,6 +83,7 @@ Eingebaute Übungen (`BUILTIN`) und Leitern (`LADDERS`) stehen im Code; ihre `id
 - v3: Übungsanleitungen mit animierten Strichfiguren für alle 40 Übungen, Übungsbibliothek
 - v4: Training in Phasen (Aufwärmen → Hauptübungen → Dehnen → Abschliessen, Phasen überspringbar), Anleitungen für 7 Aufwärm-/Dehnübungen
 - v5: Max-Tests zurücksetzen (alle) und einzeln löschen auch aus dem Max-Test-Sheet
+- v6: Leiter-Button auf Heute entfernt; freies Training: Übungen vor dem Start wählen
 
 ## Offene Punkte
 - Status-Leiste mit `status-bar-style=default` auf dunklem Design auf echtem Gerät prüfen (Screenshot).
