@@ -611,7 +611,7 @@ const TEMPLATE_DESC = {
 
 /* ---------- Zustand ---------- */
 const KEYS = ['customEx', 'plans', 'activePlanId', 'sessions', 'bw', 'settings', 'ladders', 'active', 'lastBackup'];
-const DEF_SETTINGS = { rest: 90, sound: true, wake: true, autoProg: true, weightProg: true, repCap: 12, warmup: true, backupDays: 14, testDays: 42 };
+const DEF_SETTINGS = { rest: 90, sound: true, soundSilent: true, wake: true, autoProg: true, weightProg: true, repCap: 12, warmup: true, backupDays: 14, testDays: 42 };
 const S = { customEx: [], plans: [], activePlanId: null, sessions: [], bw: [], settings: { ...DEF_SETTINGS }, ladders: {}, active: null, lastBackup: null };
 const save = k => Storage.set(k, S[k]);
 
@@ -699,21 +699,32 @@ function toast(msg){
 
 /* ---------- Ton & Bildschirm wach ---------- */
 let actx = null;
+/* iOS: AudioContext nur in einer Berührung entsperrbar; stiller Puffer entsperrt zuverlässig.
+   audioSession 'playback' (iOS 17+) spielt auch bei Stummschalter, pausiert aber Musik anderer Apps. */
+function setAudioSession(){
+  try{ if (navigator.audioSession) navigator.audioSession.type = S.settings.soundSilent ? 'playback' : 'ambient'; }catch(e){}
+}
 function unlockAudio(){
   if (!actx){ try{ actx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){ actx = null; } }
-  if (actx && actx.state === 'suspended') actx.resume();
+  if (!actx) return;
+  setAudioSession();
+  if (actx.state !== 'running') actx.resume().catch(() => {});
+  if (!unlockAudio.done){
+    try{ const b = actx.createBuffer(1, 1, 22050), s = actx.createBufferSource(); s.buffer = b; s.connect(actx.destination); s.start(0); unlockAudio.done = true; }catch(e){}
+  }
 }
 function beep(){
   if (!S.settings.sound || !actx) return;
-  try{
-    const t = actx.currentTime;
+  const play = () => { try{
+    const t = actx.currentTime + 0.02;
     [0, 0.22, 0.44].forEach((d, i) => {
       const o = actx.createOscillator(), g = actx.createGain();
-      o.frequency.value = i === 2 ? 1320 : 880; o.connect(g); g.connect(actx.destination);
-      g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.5, t + d + 0.01);
+      o.type = 'square'; o.frequency.value = i === 2 ? 1320 : 880; o.connect(g); g.connect(actx.destination);
+      g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.6, t + d + 0.01);
       g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.17); o.start(t + d); o.stop(t + d + 0.2);
     });
-  }catch(e){}
+  }catch(e){} };
+  if (actx.state !== 'running') actx.resume().then(play).catch(() => {}); else play();
 }
 let wakeLock = null;
 async function keepAwake(on){
@@ -937,7 +948,8 @@ function renderMore(){
   const custom = S.customEx.filter(e => !e.deleted);
   let h = `<div class="card"><h2>Training</h2>
     ${num('rest', 'Standard-Pause (s)', 'Gilt, wenn im Plan keine eigene Pause steht')}
-    ${tog('sound', 'Ton am Pausenende', 'Bei Stummschaltung evtl. nicht hörbar')}
+    ${tog('sound', 'Signalton', 'Am Pausenende und wenn der Countdown bei 0 ist')}
+    ${tog('soundSilent', 'Ton auch bei Stummschaltung', 'Ab iOS 17. Pausiert dabei kurz Musik anderer Apps.')}
     ${tog('wake', 'Bildschirm wach halten', 'Während des Trainings')}
     ${tog('warmup', 'Aufwärmen und Dehnen anzeigen')}
     ${tog('autoProg', 'Automatische Steigerung', 'Alle Sätze geschafft → nächstes Mal +1 Wdh. bzw. +5 s')}
@@ -1017,7 +1029,7 @@ function renderWorkout(){
       ${last ? `<div class="muted small" style="margin-top:4px">Letztes Mal: ${last}</div>` : ''}
       ${a.restEnd ? restRing() : ''}
       <div class="counter"><button data-act="dec" aria-label="Weniger">−</button><div class="cval" id="cval">${wv.v}${isT ? '<span style="font-size:24px"> s</span>' : ''}</div><button data-act="inc" aria-label="Mehr">+</button></div>
-      ${isT ? `<button class="btn" data-act="sw" id="swBtn" style="margin-bottom:12px">${sw ? 'Stoppuhr anhalten' : 'Stoppuhr starten'}</button>` : ''}
+      ${isT ? `<button class="btn" data-act="sw" id="swBtn" style="margin-bottom:12px">${sw ? 'Countdown anhalten' : 'Countdown starten'}</button>` : ''}
       ${ex.weighted ? `<div class="kgrow"><span class="muted small">Zusatz</span><button data-act="kgDec" aria-label="Weniger Gewicht">−</button><input id="kgIn" type="text" inputmode="decimal" value="${fmtN(wv.kg)}"><button data-act="kgInc" aria-label="Mehr Gewicht">+</button><span class="muted small">kg</span></div>` : ''}
       <button class="btn-acc big" data-act="saveSet">Satz speichern</button>
       ${n ? `<div class="donesets">${e.done.map((d, i) => `<button class="chip" data-act="delSet" data-i="${i}">${d.v}${isT ? ' s' : ''}${d.kg ? ' +' + fmtN(d.kg) : ''} ✕</button>`).join('')}</div>` : ''}
@@ -1048,7 +1060,8 @@ function saveSet(){
   if (e.done.length >= e.sets){ const nx = nextUnfinished(a); if (nx !== a.cur){ a.cur = nx; resetWV(); } }
   save('active'); renderWorkout();
 }
-function stopSw(){ if (!sw) return; wv.v = Math.max(1, Math.round((Date.now() - sw.start) / 1000)); sw = null; }
+/* Countdown für Zeitübungen: läuft vom eingestellten Wert auf 0. Früh anhalten = gehaltene Zeit wird übernommen. */
+function stopSw(){ if (!sw) return; wv.v = Math.max(1, Math.min(sw.dur, Math.round((Date.now() - sw.start) / 1000))); sw = null; }
 
 function tick(){
   const a = S.active; if (!a || $('sheet-wo').hidden) return;
@@ -1065,8 +1078,9 @@ function tick(){
     }
   }
   if (sw && $('cval')){
-    const s = Math.floor((now - sw.start) / 1000); $('cval').innerHTML = s + '<span style="font-size:24px"> s</span>';
-    const e = a.entries[a.cur]; if (e && !sw.beeped && s >= e.target){ sw.beeped = true; beep(); }
+    const rem = Math.max(0, Math.ceil(sw.dur - (now - sw.start) / 1000));
+    $('cval').innerHTML = rem + '<span style="font-size:24px"> s</span>';
+    if (rem <= 0){ wv.v = sw.dur; sw = null; beep(); renderWorkout(); }
   }
 }
 setInterval(tick, 250);
@@ -1249,6 +1263,7 @@ async function importBackup(file){
 }
 
 /* ---------- Ereignisse ---------- */
+['touchend', 'pointerup'].forEach(t => document.addEventListener(t, unlockAudio, { passive: true }));
 document.addEventListener('click', ev => {
   unlockAudio();
   const go = ev.target.closest('[data-tab],[data-tab-go]');
@@ -1345,7 +1360,7 @@ document.addEventListener('click', ev => {
     case 'inc': case 'dec': if (a){ const e = a.entries[a.cur], step = exById(e.exId).type === 'time' ? 5 : 1; if (sw) stopSw();
       wv.v = Math.max(0, wv.v + (act === 'inc' ? step : -step)); renderWorkout(); } break;
     case 'kgInc': case 'kgDec': { const k = parseNum($('kgIn').value); wv.kg = Math.max(0, (isNaN(k) ? 0 : k) + (act === 'kgInc' ? 2.5 : -2.5)); $('kgIn').value = fmtN(wv.kg); break; }
-    case 'sw': if (sw){ stopSw(); } else { sw = { start: Date.now(), beeped: false }; } renderWorkout(); break;
+    case 'sw': if (sw){ stopSw(); } else { if (!(wv.v > 0)) break; sw = { start: Date.now(), dur: wv.v }; } renderWorkout(); break;
     case 'saveSet': saveSet(); break;
     case 'delSet': if (a && confirm('Diesen Satz löschen?')){ a.entries[a.cur].done.splice(i, 1); save('active'); renderWorkout(); } break;
     case 'goEx': if (a){ a.cur = i; resetWV(); save('active'); renderWorkout(); window.requestAnimationFrame(() => { $('sheet-wo').scrollTop = 0; }); } break;
@@ -1389,7 +1404,7 @@ document.addEventListener('change', ev => {
     const k = t.dataset.set;
     if (t.type === 'checkbox') S.settings[k] = t.checked;
     else { const n = parseNum(t.value); if (n > 0) S.settings[k] = Math.round(n); t.value = S.settings[k]; }
-    save('settings'); renderToday(); return;
+    save('settings'); if (k === 'soundSilent') setAudioSession(); renderToday(); return;
   }
   const f = t.dataset.f; if (!f) return;
   const p = S.plans.find(x => x.id === editPlanId); if (!p) return;

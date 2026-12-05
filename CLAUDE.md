@@ -27,7 +27,7 @@ Private Offline-PWA für Training mit eigenem Körpergewicht inkl. Klimmzüge un
 | `activePlanId` | id des aktiven Plans |
 | `sessions` | `[{id, date ISO, type:'workout'|'test', planId, dayId, dayName, dur s, notes, entries:[{exId, sets:[{v, kg}]}]}]` (`v` = Wdh. oder Sekunden) |
 | `bw` | `[{date 'YYYY-MM-DD', kg}]` (max. ein Eintrag pro Tag) |
-| `settings` | `{rest, sound, wake, autoProg, weightProg, repCap, warmup, backupDays, testDays}` – Defaults in `DEF_SETTINGS`, neue Felder immer mit Default |
+| `settings` | `{rest, sound, soundSilent, wake, autoProg, weightProg, repCap, warmup, backupDays, testDays}` – Defaults in `DEF_SETTINGS`, neue Felder immer mit Default |
 | `ladders` | `{ladderId: Index der aktuellen Stufe}` |
 | `active` | laufendes Training (überlebt App-Schliessen) oder `null` |
 | `lastBackup` | ISO-Datum der letzten Sicherung |
@@ -66,11 +66,13 @@ Eingebaute Übungen (`BUILTIN`) und Leitern (`LADDERS`) stehen im Code; ihre `id
 - **Max-Tests löschen**: einzeln über den Eintrag (Statistik oder Max-Test-Sheet antippen → «Eintrag löschen»), alle über «Alle Max-Tests zurücksetzen» in Statistik → Max-Tests (löscht nur `type:'test'`, Trainings bleiben; Rekorde rechnen danach ohne die Tests).
 - **Nächster Tag**: Tag nach dem zuletzt trainierten Tag des aktiven Plans (rotierend).
 - **Serie**: aufeinanderfolgende Kalenderwochen (Mo–So) mit mind. einem Eintrag; laufende Woche ohne Eintrag bricht die Serie noch nicht.
+- **Countdown** bei Zeitübungen: startet beim eingestellten Wert (Ziel bzw. letzter Satz, mit +/− änderbar) und läuft auf 0 → Ton, Wert = volle Dauer. Früh anhalten übernimmt die gehaltene Zeit.
 - Pausen-Timer rechnet mit Endzeit (`restEnd`), stimmt also auch nach Hintergrund.
 
 ## iOS-Erkenntnisse
 - Layout nach Skill-Rezept: fixe Kopf-/Fusszeile, Höhen per JS gemessen, Sheets auf `visualViewport`.
-- `navigator.vibrate` gibt es auf dem iPhone nicht → Pausenende nur per Ton (WebAudio, nach erstem Tipp entsperrt; bei Stummschalter evtl. stumm – nicht geprüft).
+- `navigator.vibrate` gibt es auf dem iPhone nicht → Signal nur per Ton (WebAudio). Seit v7: AudioContext wird bei `touchend`/`pointerup`/`click` entsperrt (stiller Puffer + `resume()`), `beep()` ruft vor dem Abspielen `resume()` auf. Nutzer meldete in v6 «kein Signalton auf dem iPhone».
+- Stummschalter: WebAudio ist auf iOS bei Stummschaltung stumm. Einstellung `soundSilent` (Default an) setzt `navigator.audioSession.type = 'playback'` (iOS 17+), sonst `'ambient'`. `playback` pausiert Musik anderer Apps. Auf echtem Gerät noch nicht bestätigt.
 - Wake Lock (`navigator.wakeLock`) wird nur genutzt, wenn vorhanden; ob es in der Homescreen-App greift, ist nicht geprüft.
 - Bei gesperrtem Bildschirm pausiert iOS JavaScript: Ton kommt dann nicht, Timer stimmt nach Rückkehr trotzdem.
 
@@ -84,6 +86,7 @@ Eingebaute Übungen (`BUILTIN`) und Leitern (`LADDERS`) stehen im Code; ihre `id
 - v4: Training in Phasen (Aufwärmen → Hauptübungen → Dehnen → Abschliessen, Phasen überspringbar), Anleitungen für 7 Aufwärm-/Dehnübungen
 - v5: Max-Tests zurücksetzen (alle) und einzeln löschen auch aus dem Max-Test-Sheet
 - v6: Leiter-Button auf Heute entfernt; freies Training: Übungen vor dem Start wählen
+- v7: Countdown statt Stoppuhr bei Zeitübungen; Signalton auf iOS robuster entsperrt, Einstellung «Ton auch bei Stummschaltung»
 
 ## Offene Punkte
 - Status-Leiste mit `status-bar-style=default` auf dunklem Design auf echtem Gerät prüfen (Screenshot).
