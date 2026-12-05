@@ -124,6 +124,16 @@ details summary::-webkit-details-marker{display:none}
 .it-grid input{padding:8px;text-align:center}
 .mini{display:flex;gap:6px}
 .mini button{width:34px;height:34px;border-radius:9px;background:var(--surface2);font-size:15px;display:flex;align-items:center;justify-content:center}
+.fig{background:#1a1a1a;border-radius:16px;overflow:hidden;margin-bottom:8px}
+.fig svg{display:block;width:100%;height:auto;max-height:340px}
+.figlbl{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.figlbl span{background:var(--surface2);border-radius:8px;padding:5px 10px;font-size:13px;color:var(--muted)}
+.figlbl span.on{background:var(--accent);color:var(--ink);font-weight:600}
+.qbtn{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--accent);color:var(--accent);font-size:15px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}
+ol.steps{margin:0;padding-left:22px}
+ol.steps li{margin-bottom:6px}
+ul.errs{margin:0;padding-left:20px;color:#FF9A90}
+ul.errs li{margin-bottom:4px}
 .pick-cat{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin:16px 0 4px}
 </style>
 </head>
@@ -246,10 +256,19 @@ details summary::-webkit-details-marker{display:none}
 <div class="sheet" id="sheet-pick" hidden>
   <div class="sheet-head">
     <button class="icon-btn" data-act="closeSheet" data-id="sheet-pick" aria-label="Schliessen"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    <h2>Übung wählen</h2>
+    <h2 id="pickTitle">Übung wählen</h2>
   </div>
   <input id="pickQ" type="text" placeholder="Suchen" autocomplete="off">
   <div id="pickList"></div>
+</div>
+
+<!-- Übungsanleitung -->
+<div class="sheet" id="sheet-info" hidden>
+  <div class="sheet-head">
+    <button class="icon-btn" data-act="infoClose" aria-label="Schliessen"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="infoTitle">Übung</h2>
+  </div>
+  <div id="infoBody"></div>
 </div>
 
 <input type="file" id="importFile" class="hidden-file" accept="application/json,.json">
@@ -330,9 +349,170 @@ const LADDERS = [
 const WARMUP = ['Armkreisen 30 s', 'Scapula Pulls 10×', 'Armschwünge / Band Pull-Aparts 15×', 'Leichte Liegestütz 10×', 'Kniebeugen 15×', 'Handgelenke kreisen 30 s'];
 const COOLDOWN = ['Brust an der Wand dehnen, 30 s je Seite', 'Lat-Dehnung an der Stange 30 s', 'Hüftbeuger dehnen, 30 s je Seite', 'Unterarme dehnen 30 s'];
 
+/* ---------- Übungsskizzen: Strichfigur aus Gelenkwinkeln / IK ----------
+   Pose: h = Hüfte [x,y], t = Rumpfwinkel (Hüfte→Schulter), n = Kopfwinkel, a/a2 = Arm nah/fern, l/l2 = Bein nah/fern.
+   Glied: [Winkel1, Winkel2] absolut (0 = vorne/rechts, 90 = unten, -90 = oben) oder K(x,y,b) = Ziel per IK (b = Beugerichtung).
+   f:1 = Fuss zeigt nach oben (Rückenlage), fa = Fusswinkel absolut. Boden y = 150, Figur schaut nach rechts. */
+const K = (x, y, b) => ({ t: [x, y], b: b || 1 });
+const HANG = { h: [98, 94], t: -90, a: K(100, 14), l: [93, 93] };
+const PULLTOP = { h: [93.7, 52], t: -88, n: -80, a: K(100, 14), l: [100, 80] };
+const PUSH_A = { h: [114.3, 123.9], t: -26.5, a: K(150, 148), l: [153.5, 153.5] };
+const PUSH_B = { h: [119.5, 141], t: -7.5, a: K(150, 148), l: [172.5, 172.5] };
+const DIP_A = { h: [102.7, 76], t: -85, a: K(104, 80), l: [105, 155] };
+const DIP_B = { h: [99.6, 100.9], t: -65, a: K(104, 80), l: [110, 160] };
+const PSTAND = { h: [106, 94], t: -88, a: [0, 0], l: K(112, 148, -1), l2: [60, 60] };
+const BAR = [['bar', 100, 14]], VB_BAR = '0 -12 200 172';
+const FIG = {
+  dead_hang: { p: BAR, nf: 1, vb: VB_BAR, f: [HANG] },
+  scap_pull: { p: BAR, nf: 1, vb: VB_BAR, f: [{ ...HANG, h: [98, 97] }, { ...HANG, h: [98, 92] }], lb: ['Passiv hängen', 'Schultern runter'] },
+  aus_row: { p: [['lowbar', 109, 96]], f: [{ h: [91.3, 139.6], t: -9, a: K(109, 96, -1), l: [171, 171], f: 1 }, { h: [84.8, 121], t: -30, a: K(109, 96, -1), l: [150, 150], f: 1 }], lb: ['Arme gestreckt', 'Brust zur Stange'] },
+  pullup: { p: BAR, nf: 1, vb: VB_BAR, f: [HANG, PULLTOP], lb: ['Gestreckt hängen', 'Kinn über Stange'] },
+  neg_pull: { p: BAR, nf: 1, vb: VB_BAR, f: [PULLTOP, HANG], sp: [3, 1], lb: ['Oben starten', 'Langsam ablassen'] },
+  muscle_up: { vb: '0 -14 200 214', p: [['bar', 100, 60]], nf: 1, lb: ['Hang', 'Explosiv ziehen', 'Stütz'],
+    f: [{ h: [98, 140], t: -90, a: K(100, 60), l: [93, 93] }, { h: [96, 94], t: -80, a: K(100, 60), l: [100, 85] }, { h: [92, 56], t: -80, a: K(100, 60), l: [100, 95] }] },
+  tuck_lever: { p: [['bar', 100, 20]], nf: 1, f: [{ h: [42, 56], t: 0, a: K(100, 20), l: [-60, 170], f: 1 }] },
+  support_hold: { p: [['pbar', 55, 150, 88]], f: [{ h: [102, 84], t: -90, a: K(104, 88), l: [100, 150] }] },
+  bench_dip: { p: [['box', 30, 110, 58, 40]], f: [{ h: [93, 106], t: -93, a: K(88, 110), l: K(125, 148, -1) }, { h: [101.3, 130], t: -92, a: K(88, 110), l: K(125, 148, -1) }] },
+  dips: { p: [['pbar', 45, 160, 80]], f: [DIP_A, DIP_B], lb: ['Oben gestreckt', 'Schultern unter Ellbogen'] },
+  neg_dip: { p: [['pbar', 45, 160, 80]], f: [DIP_A, DIP_B], sp: [3, 1], lb: ['Oben starten', 'Langsam ablassen'] },
+  incline_push: { p: [['box', 145, 125, 45, 25]], f: [{ h: [108.8, 110.5], t: -44, a: K(150, 125), l: [136, 136] }, { h: [118.9, 125.2], t: -25, a: K(150, 125), l: [155, 155] }] },
+  pushup: { f: [PUSH_A, PUSH_B] },
+  decline_push: { p: [['box', 20, 115, 45, 35]], f: [{ h: [98.8, 110.3], t: -5, a: K(138, 148), l: [175, 175] }, { h: [97.7, 126.8], t: 12.6, a: K(138, 148), l: [192.6, 192.6] }] },
+  pp_push: { f: [{ h: [105.8, 124.5], t: -25.8, a: K(125, 148), l: [154.2, 154.2] }, { h: [110.6, 139.8], t: -8.75, a: K(125, 148), l: [171.25, 171.25] }], lb: ['Weit nach vorne lehnen', 'Lean halten'] },
+  pike_push: { f: [{ h: [100, 100], t: 37, a: K(164, 148, -1), l: K(75, 148, -1) }, { h: [108, 104], t: 62, a: K(164, 148, -1), l: K(75, 148, -1) }], lb: ['Hüfte hoch', 'Kopf Richtung Boden'] },
+  wall_hspu: { p: [['wall', 146]], f: [{ h: [130, 68], t: 90, a: K(130, 148), l: [-80, -80] }, { h: [130, 93], t: 90, a: K(130, 148), l: [-80, -80] }] },
+  squat: { f: [{ h: [100, 94], t: -90, a: [90, 90], l: K(102, 148, -1) }, { h: [78, 124], t: -55, a: [0, 0], l: K(102, 148, -1) }] },
+  lunge: { f: [{ h: [100, 94], t: -90, a: [90, 90], l: K(104, 148, -1), l2: K(98, 148, -1) }, { h: [96, 118], t: -90, a: [90, 90], l: K(128, 148, -1), l2: K(64, 148, -1) }] },
+  bulgarian: { p: [['box', 25, 118, 40, 32]], f: [{ h: [108, 102], t: -90, a: [90, 90], l: K(125, 148, -1), l2: K(55, 118, -1) }, { h: [100, 124], t: -85, a: [90, 90], l: K(125, 148, -1), l2: K(55, 118, -1) }] },
+  box_pistol: { p: [['box', 48, 120, 36, 30]], f: [PSTAND, { h: [80, 118], t: -55, a: [0, 0], l: K(112, 148, -1), l2: [5, 5] }], lb: ['Auf einem Bein', 'Auf die Box setzen'] },
+  pistol: { f: [PSTAND, { h: [84, 128], t: -50, a: [0, 0], l: K(112, 148, -1), l2: [0, 0] }], lb: ['Auf einem Bein', 'Ganz tief'] },
+  glute_bridge: { f: [{ h: [95, 141], t: 184, n: 180, a: [5, 5], l: K(130, 148, -1), l2: [-30, -30] }, { h: [90, 118], t: 141.3, n: 175, a: [5, 5], l: K(130, 148, -1), l2: [-25, -25] }] },
+  nordic_neg: { sp: [3, 1], f: [{ h: [90, 121], t: -90, a: [90, 90], l: [90, 180] }, { h: [110.7, 130.6], t: -40, a: [60, 20], l: [140, 180] }], lb: ['Aufrecht knien', 'Langsam nach vorne'] },
+  calf: { p: [['box', 100, 137, 50, 13]], f: [{ h: [100, 83], t: -90, a: [90, 90], l: K(101, 137), fa: -15 }, { h: [100, 75], t: -90, a: [90, 90], l: K(101, 129), fa: 35 }], lb: ['Ferse tief', 'Ganz auf die Zehen'] },
+  wall_sit: { p: [['wall', 47]], f: [{ h: [66, 120], t: -90, a: [70, 70], l: [0, 90] }] },
+  plank: { f: [{ h: [102.5, 135.2], t: -13.7, a: [90, 0], l: [166.3, 166.3] }] },
+  side_plank: { f: [{ h: [102.5, 135.2], t: -13.7, a: [90, 0], a2: [-90, -90], l: [166.3, 166.3] }] },
+  hollow: { f: [{ h: [115, 142], t: 190, n: 200, a: [190, 190], l: [-15, -15], f: 1 }] },
+  knee_raise: { p: BAR, nf: 1, vb: VB_BAR, f: [HANG, { ...HANG, t: -92, l: [-10, 85] }] },
+  leg_raise: { p: BAR, nf: 1, vb: VB_BAR, f: [HANG, { ...HANG, h: [96, 94], t: -98, l: [-2, -2] }] },
+  ttb: { p: BAR, nf: 1, vb: VB_BAR, f: [{ h: [98, 94], t: -90, a: K(100, 14, -1), l: K(100, 152) }, { h: [109, 85], t: -120, a: K(100, 14, -1), l: K(104, 18) }], lb: ['Hängen', 'Zehen zur Stange'] },
+  tuck_lsit: { p: [['pbar', 60, 140, 110]], f: [{ h: [100, 106], t: -90, a: K(102, 110), l: [-20, 100] }] },
+  lsit: { p: [['pbar', 60, 140, 110]], f: [{ h: [100, 106], t: -90, a: K(102, 110), l: [0, 0] }] }
+};
+['chinup', 'wide_pull', 'archer_pull', 'band_pull'].forEach(id => { FIG[id] = FIG.pullup; });
+['diamond_push', 'archer_push'].forEach(id => { FIG[id] = FIG.pushup; });
+
+const DESC = {
+  dead_hang: { m: 'Griffkraft, Schultern', s: ['Obergriff, etwa schulterbreit, Daumen um die Stange', 'Arme ganz gestreckt, Körper ruhig hängen lassen', 'Schultern leicht aktiv halten, nicht in die Ohren sinken lassen', 'Gleichmässig weiteratmen'], e: ['Schwingen', 'Daumen nicht um die Stange'], hd: ['scap_pull'] },
+  scap_pull: { m: 'Unterer Trapez, Schulterblätter', s: ['Aus dem gestreckten Hang starten', 'Arme bleiben gestreckt', 'Nur die Schulterblätter nach unten und zusammen ziehen – der Körper hebt sich wenige Zentimeter', 'Langsam wieder absinken'], e: ['Ellbogen beugen', 'Ruckartig ziehen'], ez: ['dead_hang'], hd: ['neg_pull', 'pullup'] },
+  aus_row: { m: 'Rücken, Bizeps, hintere Schulter', s: ['Unter eine hüfthohe Stange oder einen stabilen Tisch legen', 'Körper gerade wie ein Brett, Fersen am Boden', 'Brust zur Stange ziehen, Schulterblätter zusammen', 'Kontrolliert ablassen, bis die Arme gestreckt sind'], e: ['Hüfte hängt durch', 'Kinn statt Brust zur Stange'], tip: 'Nur einen Tisch verwenden, der sicher nicht kippt. Je flacher der Körper, desto schwerer.', hd: ['neg_pull', 'pullup'] },
+  band_pull: { m: 'Breiter Rückenmuskel, Bizeps', s: ['Widerstandsband an der Stange befestigen', 'Einen Fuss oder ein Knie ins Band stellen', 'Klimmzug wie gewohnt: Kinn über die Stange', 'Langsam ablassen; mit der Zeit ein dünneres Band nehmen'], e: ['Sich vom Band hochschleudern lassen', 'Halbe Wiederholungen'], ez: ['neg_pull', 'aus_row'], hd: ['pullup'] },
+  neg_pull: { m: 'Rücken, Bizeps (nachgebende Phase)', s: ['Mit Sprung oder Stuhl in die obere Position: Kinn über der Stange', 'Langsam ablassen, 3–5 Sekunden', 'Unten ganz strecken, wieder hochsteigen'], e: ['Unkontrolliert fallen lassen', 'Zu schnell'], ez: ['aus_row', 'scap_pull'], hd: ['pullup'] },
+  pullup: { m: 'Breiter Rückenmuskel, Bizeps, Unterarme', s: ['Obergriff (Handrücken zu dir), etwas breiter als schulterbreit', 'Schulterblätter nach unten ziehen', 'Hochziehen, bis das Kinn über der Stange ist', 'Kontrolliert bis zur vollen Streckung ablassen'], e: ['Schwung aus den Beinen', 'Halbe Wiederholungen', 'Schultern hochgezogen'], ez: ['neg_pull', 'band_pull'], hd: ['wide_pull', 'archer_pull', 'muscle_up'] },
+  chinup: { m: 'Bizeps, Rücken', s: ['Untergriff (Handflächen zu dir), schulterbreit', 'Ellbogen nah am Körper nach unten ziehen', 'Kinn über die Stange', 'Ganz ablassen'], e: ['Hohlkreuz', 'Halbe Wiederholungen'], tip: 'Die Skizze zeigt die Bewegung von der Seite; der Griff ist im Text beschrieben.', ez: ['neg_pull'], hd: ['pullup'] },
+  wide_pull: { m: 'Breiter Rückenmuskel', s: ['Obergriff deutlich breiter als schulterbreit', 'Brust Richtung Stange, Ellbogen nach aussen-unten', 'Langsam ablassen'], e: ['So breit, dass die Schulter schmerzt', 'Kopf nach vorne schieben'], tip: 'Die Skizze zeigt die Bewegung von der Seite; die Griffbreite ist im Text beschrieben.', ez: ['pullup'], hd: ['archer_pull'] },
+  archer_pull: { m: 'Rücken, Bizeps, einseitig betont', s: ['Sehr breiter Obergriff', 'Zu einer Hand hochziehen, der andere Arm bleibt fast gestreckt', 'Kontrolliert ablassen, Seite wechseln'], e: ['Der gestreckte Arm zieht mit', 'Körper dreht sich'], tip: 'Die Skizze zeigt die Seitenansicht; die Verlagerung zur Seite ist im Text beschrieben.', ez: ['wide_pull'], hd: ['muscle_up'] },
+  muscle_up: { m: 'Rücken, Brust, Trizeps', s: ['Falscher Griff hilft: Handgelenk über der Stange', 'Explosiv hochziehen, bis die Brust auf Stangenhöhe ist', 'Oberkörper über die Stange kippen, Handgelenke drehen', 'In den Stütz drücken und die Arme strecken'], e: ['Zu wenig explosiv', 'Ein Arm zuerst über die Stange («Chicken Wing»)'], ez: ['pullup', 'dips'] },
+  tuck_lever: { m: 'Rücken, Rumpf, Schultern', s: ['An der Stange hängen, Arme gestreckt', 'Schulterblätter nach unten drücken', 'Knie zur Brust, Körper waagrecht nach hinten kippen', 'Hüfte auf Schulterhöhe halten'], e: ['Arme beugen', 'Hüfte sinkt ab'], ez: ['dead_hang', 'leg_raise'] },
+  support_hold: { m: 'Trizeps, Schultern, Brust', s: ['Auf den Barren stützen, Arme gestreckt', 'Schultern weg von den Ohren drücken', 'Körper ruhig, Beine leicht angewinkelt'], e: ['Schultern hochgezogen', 'Ellbogen leicht gebeugt'], hd: ['neg_dip', 'dips'] },
+  bench_dip: { m: 'Trizeps, Brust', s: ['Hände hinter dir auf eine Bank oder einen Stuhl, Finger nach vorne', 'Beine angewinkelt (leichter) oder gestreckt (schwerer)', 'Ellbogen nach hinten beugen bis etwa 90°', 'Hochdrücken'], e: ['Zu tief – Schulterschmerzen', 'Ellbogen nach aussen'], ez: ['support_hold'], hd: ['neg_dip', 'dips'] },
+  neg_dip: { m: 'Trizeps, Brust (nachgebende Phase)', s: ['In den Stütz springen', 'Langsam ablassen, 3–5 Sekunden, bis die Schultern knapp unter den Ellbogen sind', 'Mit den Füssen wieder in den Stütz steigen'], e: ['Fallen lassen', 'Zu tief bei Schulterschmerz'], ez: ['bench_dip', 'support_hold'], hd: ['dips'] },
+  dips: { m: 'Brust, Trizeps, vordere Schulter', s: ['Stütz mit gestreckten Armen', 'Oberkörper leicht nach vorne neigen', 'Absenken, bis die Schultern knapp unter den Ellbogen sind', 'Kraftvoll bis zur Streckung hochdrücken'], e: ['Nicht tief genug', 'Schultern rollen nach vorne', 'Schwingen'], tip: 'Zusatzgewicht mit Dip-Gürtel oder Rucksack.', ez: ['neg_dip', 'bench_dip'], hd: ['muscle_up'] },
+  incline_push: { m: 'Brust, Trizeps', s: ['Hände schulterbreit auf Bank, Tisch oder Treppenstufe', 'Körper gerade von Kopf bis Ferse', 'Brust zur Kante absenken', 'Hochdrücken'], e: ['Hüfte hängt durch', 'Ellbogen im 90°-Winkel abgespreizt'], tip: 'Je tiefer die Unterlage, desto schwerer.', hd: ['pushup'] },
+  pushup: { m: 'Brust, Trizeps, Rumpf', s: ['Hände knapp schulterbreit unter den Schultern', 'Körper gerade, Bauch und Gesäss anspannen', 'Brust fast bis zum Boden senken, Ellbogen etwa 45° vom Körper', 'Hochdrücken, bis die Arme gestreckt sind'], e: ['Hohlkreuz', 'Kopf hängt', 'Nur der halbe Weg'], tip: 'Zusatzgewicht mit Gewichtsweste oder Rucksack.', ez: ['incline_push'], hd: ['diamond_push', 'decline_push', 'archer_push'] },
+  diamond_push: { m: 'Trizeps, innere Brust', s: ['Daumen und Zeigefinger bilden unter der Brust eine Raute', 'Ellbogen eng am Körper', 'Brust zu den Händen senken', 'Hochdrücken'], e: ['Ellbogen gehen nach aussen', 'Hüfte zu hoch'], tip: 'Die Skizze zeigt die Seitenansicht; die Handstellung ist im Text beschrieben.', ez: ['pushup'], hd: ['archer_push'] },
+  decline_push: { m: 'Obere Brust, Schultern', s: ['Füsse auf Bank oder Stuhl, Hände am Boden', 'Körper gerade halten', 'Brust absenken', 'Hochdrücken'], e: ['Hüfte knickt ein', 'Kopf geht zuerst Richtung Boden'], ez: ['pushup'], hd: ['pike_push', 'pp_push'] },
+  archer_push: { m: 'Brust, Trizeps, einseitig betont', s: ['Hände sehr breit', 'Zu einer Seite absenken, der andere Arm bleibt gestreckt', 'Hochdrücken, Seite wechseln'], e: ['Der gestreckte Arm hilft zu viel', 'Körper dreht sich'], tip: 'Die Skizze zeigt die Seitenansicht; die Verlagerung zur Seite ist im Text beschrieben.', ez: ['diamond_push', 'pushup'], hd: ['pp_push'] },
+  pp_push: { m: 'Vordere Schulter, Brust', s: ['Hände auf Hüfthöhe neben dem Körper, Finger zur Seite oder nach hinten', 'Schultern weit vor die Hände lehnen', 'Mit gehaltenem Lean absenken, Ellbogen eng', 'Hochdrücken, ohne den Lean zu verlieren'], e: ['Der Lean geht verloren', 'Handgelenke nicht aufgewärmt'], ez: ['pushup'] },
+  pike_push: { m: 'Schultern, Trizeps', s: ['Umgekehrtes V: Hüfte hoch, Hände und Füsse am Boden', 'Kopf zwischen den Händen nach vorne-unten senken', 'Stirn fast am Boden, Ellbogen zeigen nach hinten', 'Zurückdrücken'], e: ['Hüfte sinkt ab', 'Ellbogen nach aussen'], tip: 'Schwerer: Füsse auf eine Erhöhung stellen.', ez: ['pushup'], hd: ['wall_hspu'] },
+  wall_hspu: { m: 'Schultern, Trizeps', s: ['Handstand mit dem Rücken zur Wand', 'Hände schulterbreit, etwa 15–20 cm von der Wand', 'Kontrolliert absenken, bis der Kopf fast den Boden berührt', 'Hochdrücken'], e: ['Kopf aufprallen lassen', 'Starkes Hohlkreuz'], tip: 'Anfangs ein Kissen unter den Kopf legen.', ez: ['pike_push'] },
+  squat: { m: 'Oberschenkel, Gesäss', s: ['Füsse schulterbreit, Zehen leicht nach aussen', 'Hüfte nach hinten-unten, Arme nach vorne', 'So tief, wie es sauber geht – Fersen bleiben am Boden', 'Aufstehen und die Hüfte strecken'], e: ['Knie fallen nach innen', 'Fersen heben ab', 'Rücken wird rund'], hd: ['bulgarian', 'box_pistol'] },
+  lunge: { m: 'Oberschenkel, Gesäss', s: ['Aufrecht stehen', 'Grossen Schritt nach vorne', 'Hinteres Knie bis knapp über den Boden senken', 'Mit dem vorderen Bein zurückdrücken, Seite wechseln'], e: ['Vorderes Knie fällt nach innen', 'Oberkörper kippt nach vorne'], ez: ['squat'], hd: ['bulgarian'] },
+  bulgarian: { m: 'Oberschenkel, Gesäss', s: ['Hinteren Fuss auf Bank oder Stuhl legen', 'Vorderer Fuss weit genug vorne', 'Gerade nach unten absenken, bis der vordere Oberschenkel waagrecht ist', 'Hochdrücken; nach allen Wiederholungen Seite wechseln'], e: ['Vorderer Fuss zu nah an der Bank', 'Knie fällt nach innen'], tip: 'Zusatzgewicht mit Rucksack.', ez: ['lunge'], hd: ['box_pistol'] },
+  box_pistol: { m: 'Oberschenkel, Gesäss, Gleichgewicht', s: ['Vor eine Box oder einen Stuhl stellen', 'Auf einem Bein stehen, das andere Bein nach vorne', 'Langsam auf die Box setzen', 'Ohne Schwung auf einem Bein aufstehen'], e: ['Auf die Box plumpsen', 'Ferse hebt ab'], ez: ['bulgarian'], hd: ['pistol'] },
+  pistol: { m: 'Oberschenkel, Gesäss, Gleichgewicht', s: ['Auf einem Bein stehen, Arme nach vorne', 'Das freie Bein gestreckt vor dem Körper halten', 'Ganz tief absenken, die Ferse bleibt am Boden', 'Aufstehen, ohne dass das freie Bein den Boden berührt'], e: ['Knie fällt nach innen', 'Rücken rund am tiefsten Punkt'], ez: ['box_pistol'] },
+  glute_bridge: { m: 'Gesäss, hintere Oberschenkel', s: ['Rückenlage, ein Fuss nah am Gesäss', 'Das andere Bein gestreckt anheben', 'Hüfte hochdrücken, bis Knie, Hüfte und Schulter eine Linie bilden', 'Oben kurz halten, langsam absenken'], e: ['Hohlkreuz statt Gesässspannung', 'Fuss zu weit vom Gesäss'], tip: 'Leichter: mit beiden Füssen am Boden.', ez: ['squat'], hd: ['nordic_neg'] },
+  nordic_neg: { m: 'Hintere Oberschenkel', s: ['Knien, Fersen unter einem schweren Möbel einklemmen oder halten lassen', 'Körper gerade von den Knien bis zum Kopf', 'So langsam wie möglich nach vorne kippen', 'Mit den Händen abfangen und zurückdrücken'], e: ['Hüfte knickt ein', 'Zu schnell fallen'], tip: 'Ein Kissen unter die Knie legen.', ez: ['glute_bridge'] },
+  calf: { m: 'Waden', s: ['Mit dem Vorfuss auf eine Stufe stellen', 'Mit einer Hand an der Wand abstützen', 'Ferse tief absenken', 'Ganz auf die Zehen hoch, kurz halten'], e: ['Wippen', 'Nur halber Bewegungsumfang'] },
+  wall_sit: { m: 'Oberschenkel', s: ['Rücken an die Wand', 'Hinunterrutschen, bis Knie und Hüfte 90° gebeugt sind', 'Füsse unter den Knien', 'Halten und normal atmen'], e: ['Knie vor den Zehen', 'Hände auf den Oberschenkeln abstützen'], ez: ['squat'], hd: ['bulgarian'] },
+  plank: { m: 'Bauch, Rumpf', s: ['Unterarme am Boden, Ellbogen unter den Schultern', 'Körper gerade von Kopf bis Ferse', 'Bauch und Gesäss anspannen', 'Halten und normal atmen'], e: ['Hüfte zu hoch oder zu tief', 'Kopf hängt'], hd: ['hollow', 'side_plank'] },
+  side_plank: { m: 'Seitliche Bauchmuskeln', s: ['Seitlage, Ellbogen unter der Schulter', 'Füsse übereinander', 'Hüfte hochheben, Körper gerade', 'Oberen Arm nach oben strecken und halten; Seite wechseln'], e: ['Hüfte sinkt ab', 'Körper dreht nach vorne'], tip: 'Die Skizze zeigt die Übung von vorne.', ez: ['plank'] },
+  hollow: { m: 'Bauch, Rumpf', s: ['Rückenlage, unterer Rücken fest am Boden', 'Arme über den Kopf, Beine gestreckt', 'Schultern und Beine einige Zentimeter anheben', 'Halten – der untere Rücken bleibt am Boden'], e: ['Hohlkreuz', 'Kinn zur Decke'], tip: 'Leichter: Knie anziehen oder die Arme neben dem Körper.', ez: ['plank'], hd: ['tuck_lsit', 'lsit'] },
+  knee_raise: { m: 'Unterer Bauch, Hüftbeuger', s: ['An der Stange hängen', 'Knie mindestens auf Hüfthöhe ziehen', 'Langsam ablassen, ohne Schwung'], e: ['Schwingen', 'Zu schnell ablassen'], ez: ['hollow'], hd: ['leg_raise'] },
+  leg_raise: { m: 'Bauch, Hüftbeuger', s: ['An der Stange hängen', 'Gestreckte Beine bis zur Waagrechten heben', 'Becken leicht nach vorne kippen', 'Langsam ablassen'], e: ['Schwung holen', 'Knie beugen'], ez: ['knee_raise'], hd: ['ttb'] },
+  ttb: { m: 'Bauch, Rücken, Hüftbeuger', s: ['An der Stange hängen', 'Gestreckte Beine bis zur Stange heben, der Oberkörper kippt leicht nach hinten', 'Zehen berühren die Stange', 'Kontrolliert ablassen'], e: ['Mit Schwung arbeiten', 'Knie stark gebeugt'], ez: ['leg_raise'], hd: ['tuck_lever'] },
+  tuck_lsit: { m: 'Bauch, Hüftbeuger, Trizeps', s: ['Auf Barren, Parallettes oder zwei stabilen Stühlen stützen', 'Arme gestreckt, Schultern nach unten drücken', 'Knie zur Brust ziehen, Füsse vom Boden', 'Halten'], e: ['Schultern sinken zu den Ohren', 'Arme gebeugt'], ez: ['support_hold'], hd: ['lsit'] },
+  lsit: { m: 'Bauch, Hüftbeuger, Trizeps', s: ['Stütz auf Barren, Parallettes oder Stühlen', 'Arme gestreckt, Schultern nach unten', 'Beine gestreckt waagrecht nach vorne heben', 'Halten, Zehenspitzen strecken'], e: ['Knie beugen', 'Rücken rund und Schultern hochgezogen'], ez: ['tuck_lsit'] }
+};
+
+const SEG = { T: 38, N: 13, UA: 22, FA: 20, TH: 27, SH: 27, FT: 7 };
+const rad = d => d * Math.PI / 180;
+const vdir = (a, l) => [Math.cos(rad(a)) * l, Math.sin(rad(a)) * l];
+const vadd = (p, v) => [p[0] + v[0], p[1] + v[1]];
+function limb(root, spec, l1, l2){
+  if (Array.isArray(spec)){ const m = vadd(root, vdir(spec[0], l1)); return [m, vadd(m, vdir(spec[1], l2)), spec[1]]; }
+  const T = spec.t, base = Math.atan2(T[1] - root[1], T[0] - root[0]);
+  const d = Math.max(Math.abs(l1 - l2) + 0.5, Math.min(l1 + l2 - 0.01, Math.hypot(T[0] - root[0], T[1] - root[1])));
+  const al = Math.acos((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)), a1 = base + (spec.b || 1) * al;
+  const m = [root[0] + Math.cos(a1) * l1, root[1] + Math.sin(a1) * l1], e = [root[0] + Math.cos(base) * d, root[1] + Math.sin(base) * d];
+  return [m, e, Math.atan2(e[1] - m[1], e[0] - m[0]) * 180 / Math.PI];
+}
+function drawFig(p){
+  const H = p.h, S = vadd(H, vdir(p.t, SEG.T)), hd = vadd(S, vdir(p.n != null ? p.n : p.t, SEG.N));
+  const A = limb(S, p.a, SEG.UA, SEG.FA), A2 = limb(S, p.a2 || p.a, SEG.UA, SEG.FA);
+  const L = limb(H, p.l, SEG.TH, SEG.SH), L2 = limb(H, p.l2 || p.l, SEG.TH, SEG.SH);
+  const ft = g => vadd(g[1], vdir(p.fa != null ? p.fa : g[2] + (p.f ? 90 : -90), SEG.FT));
+  const pl = (pts, c, w) => `<polyline points="${pts.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return pl([S, A2[0], A2[1]], '#5f6e22', 4.5) + pl([H, L2[0], L2[1], ft(L2)], '#5a5a5a', 5)
+    + pl([H, S, hd], '#EDEDED', 6) + pl([H, L[0], L[1], ft(L)], '#EDEDED', 5)
+    + `<circle cx="${hd[0].toFixed(1)}" cy="${hd[1].toFixed(1)}" r="8" fill="#1a1a1a" stroke="#EDEDED" stroke-width="4"/>`
+    + pl([S, A[0], A[1]], '#C6F432', 4.5);
+}
+function drawProps(fig){
+  let s = '';
+  (fig.p || []).forEach(([k, a, b, c, d]) => {
+    if (k === 'bar') s += `<line x1="${a}" y1="0" x2="${a}" y2="${b}" stroke="#3a3a3a" stroke-width="2"/><circle cx="${a}" cy="${b}" r="4.5" fill="#8a8a8a"/>`;
+    else if (k === 'lowbar') s += `<line x1="${a}" y1="${b}" x2="${a}" y2="150" stroke="#3a3a3a" stroke-width="3"/><circle cx="${a}" cy="${b}" r="4.5" fill="#8a8a8a"/>`;
+    else if (k === 'pbar') s += `<line x1="${a + 6}" y1="${c}" x2="${a + 6}" y2="150" stroke="#3a3a3a" stroke-width="3"/><line x1="${b - 6}" y1="${c}" x2="${b - 6}" y2="150" stroke="#3a3a3a" stroke-width="3"/><line x1="${a}" y1="${c}" x2="${b}" y2="${c}" stroke="#8a8a8a" stroke-width="5" stroke-linecap="round"/>`;
+    else if (k === 'box') s += `<rect x="${a}" y="${b}" width="${c}" height="${d}" rx="2" fill="#262626" stroke="#4a4a4a" stroke-width="1.5"/>`;
+    else if (k === 'wall') s += `<rect x="${a}" y="0" width="10" height="150" fill="#262626"/>`;
+  });
+  if (!fig.nf) s += `<line x1="0" y1="150" x2="200" y2="150" stroke="#3a3a3a" stroke-width="2"/>`;
+  return s;
+}
+/* Stangen-Querschnitt vor der Figur, damit die Hand sichtbar «greift» */
+const drawFront = fig => (fig.p || []).filter(x => x[0] === 'bar' || x[0] === 'lowbar')
+  .map(([, a, b]) => `<circle cx="${a}" cy="${b}" r="5" fill="#9a9a9a" stroke="#1a1a1a" stroke-width="1.5"/>`).join('');
+const lerp = (a, b, k) => a + (b - a) * k;
+function lerpLimb(x, y, k){
+  if (Array.isArray(x) && Array.isArray(y)) return [lerp(x[0], y[0], k), lerp(x[1], y[1], k)];
+  if (x && y && x.t && y.t) return { t: [lerp(x.t[0], y.t[0], k), lerp(x.t[1], y.t[1], k)], b: k < 0.5 ? (x.b || 1) : (y.b || 1) };
+  return k < 0.5 ? x : y;
+}
+function lerpPose(A, B, k){
+  return { h: [lerp(A.h[0], B.h[0], k), lerp(A.h[1], B.h[1], k)], t: lerp(A.t, B.t, k),
+    n: lerp(A.n != null ? A.n : A.t, B.n != null ? B.n : B.t, k),
+    a: lerpLimb(A.a, B.a, k), a2: lerpLimb(A.a2 || A.a, B.a2 || B.a, k), l: lerpLimb(A.l, B.l, k), l2: lerpLimb(A.l2 || A.l, B.l2 || B.l, k),
+    f: A.f, fa: (A.fa != null && B.fa != null) ? lerp(A.fa, B.fa, k) : undefined };
+}
+function poseAt(fig, sec){
+  const F = fig.f; if (F.length < 2) return { p: F[0], i: 0 };
+  const sp = fig.sp || [0.9, 0.9], hold = 0.6, moves = [];
+  for (let i = 0; i < F.length - 1; i++) moves.push([i, i + 1, sp[0]]);
+  for (let i = F.length - 1; i > 0; i--) moves.push([i, i - 1, sp[1]]);
+  let t = sec % moves.reduce((s, m) => s + m[2] + hold, 0);
+  for (const m of moves){
+    if (t < hold) return { p: F[m[0]], i: m[0] };
+    t -= hold;
+    if (t < m[2]){ const k = t / m[2], e = k * k * (3 - 2 * k); return { p: lerpPose(F[m[0]], F[m[1]], e), i: e < 0.5 ? m[0] : m[1] }; }
+    t -= m[2];
+  }
+  return { p: F[0], i: 0 };
+}
+
 function tpl(name, days){
   return { id: uid(), name, days: days.map(([dn, items]) => ({ id: uid(), name: dn,
-    items: items.map(([exId, sets, target, kg]) => ({ exId, sets, target, kg: kg || 0, rest: null })) })) };
+    items: items.map(([exId, sets, target, kg, rest]) => ({ exId, sets, target, kg: kg || 0, rest: rest || null })) })) };
 }
 const TEMPLATES = {
   ppl: () => tpl('Push / Pull / Beine', [
@@ -343,9 +523,50 @@ const TEMPLATES = {
     ['Tag A', [['pullup',3,6],['dips',3,8],['squat',3,15],['plank',3,45]]],
     ['Tag B', [['chinup',3,6],['pushup',3,15],['bulgarian',3,10],['hollow',3,30]]]]),
   start: () => tpl('Einsteiger', [
-    ['Ganzkörper', [['neg_pull',3,4],['aus_row',3,10],['bench_dip',3,10],['incline_push',3,12],['squat',3,15],['plank',3,30]]]])
+    ['Ganzkörper', [['neg_pull',3,4],['aus_row',3,10],['bench_dip',3,10],['incline_push',3,12],['squat',3,15],['plank',3,30]]]]),
+  nobar: () => tpl('Zuhause ohne Stange', [
+    ['Tag A', [['aus_row',3,10],['pushup',3,12],['bulgarian',3,10],['pike_push',3,8],['hollow',3,30]]],
+    ['Tag B', [['aus_row',3,12],['decline_push',3,10],['squat',3,20],['glute_bridge',3,12],['plank',3,45],['side_plank',2,30]]]]),
+  short: () => tpl('20 Minuten kompakt', [
+    ['Kompakt', [['pullup',3,5,0,60],['dips',3,8,0,60],['squat',3,15,0,45],['plank',2,45,0,30]]]]),
+  upper: () => tpl('Oberkörper / Unterkörper', [
+    ['Oberkörper A', [['pullup',4,6],['dips',4,8],['aus_row',3,12],['pike_push',3,8]]],
+    ['Unterkörper A', [['bulgarian',3,10],['nordic_neg',3,4],['calf',3,15],['hollow',3,30]]],
+    ['Oberkörper B', [['chinup',4,6],['pushup',4,15],['diamond_push',3,10],['wide_pull',3,6]]],
+    ['Unterkörper B', [['box_pistol',3,6],['lunge',3,12],['glute_bridge',3,12],['wall_sit',3,45],['leg_raise',3,8]]]]),
+  pullfocus: () => tpl('Klimmzug-Spezialisierung', [
+    ['Schwer', [['pullup',5,5,0,180],['chinup',3,6,0,120],['scap_pull',3,10],['leg_raise',3,8]]],
+    ['Drücken', [['dips',4,8],['pushup',3,15],['pike_push',3,8],['plank',3,45]]],
+    ['Volumen', [['pullup',6,4,0,60],['neg_pull',3,3,0,120],['aus_row',3,12],['dead_hang',3,45]]]]),
+  dipsfocus: () => tpl('Dips & Brust Fokus', [
+    ['Dips schwer', [['dips',5,6,0,150],['pullup',4,6],['decline_push',3,12],['hollow',3,30]]],
+    ['Beine', [['bulgarian',3,10],['box_pistol',3,6],['calf',3,15],['plank',3,45]]],
+    ['Dips Volumen', [['dips',4,12,0,90],['chinup',3,8],['diamond_push',3,12],['support_hold',3,30]]]]),
+  weighted: () => tpl('Kraft mit Zusatzgewicht', [
+    ['Tag A', [['pullup',5,5,5,180],['dips',5,5,10,180],['bulgarian',3,8,0,120],['leg_raise',3,10]]],
+    ['Tag B', [['chinup',4,5,5,180],['pushup',4,10,0,120],['box_pistol',3,6],['tuck_lsit',3,20]]]]),
+  skills: () => tpl('Skills: Muscle-up, L-Sit, Handstand', [
+    ['Ziehen & Hebel', [['pullup',5,5,0,150],['archer_pull',3,4,0,120],['muscle_up',3,2,0,180],['tuck_lever',4,10],['tuck_lsit',4,15]]],
+    ['Drücken & Halten', [['dips',4,10],['pike_push',3,8],['wall_hspu',3,3,0,150],['pp_push',3,8],['lsit',3,10]]]]),
+  legscore: () => tpl('Beine & Rumpf Extra', [
+    ['Beine & Rumpf', [['box_pistol',3,6],['bulgarian',3,10],['nordic_neg',3,4],['calf',3,15],['hollow',3,30],['side_plank',2,30],['ttb',3,6]]]])
 };
-const TEMPLATE_NAMES = { ppl: 'Push / Pull / Beine', fb: 'Ganzkörper 3×/Woche', start: 'Einsteiger' };
+const TEMPLATE_NAMES = { start: 'Einsteiger', nobar: 'Zuhause ohne Stange', short: '20 Minuten kompakt', fb: 'Ganzkörper 3×/Woche',
+  ppl: 'Push / Pull / Beine', upper: 'Oberkörper / Unterkörper', pullfocus: 'Klimmzug-Spezialisierung', dipsfocus: 'Dips & Brust Fokus',
+  weighted: 'Kraft mit Zusatzgewicht', skills: 'Skills: Muscle-up, L-Sit, Handstand', legscore: 'Beine & Rumpf Extra' };
+const TEMPLATE_DESC = {
+  start: 'Neueinsteiger · 1 Tag, 2–3×/Woche · ohne ganzen Klimmzug',
+  nobar: 'Ohne Ausrüstung · 2 Tage · Rows unter einem stabilen Tisch',
+  short: 'Wenig Zeit · 1 Tag · kurze Pausen, ca. 20 Minuten',
+  fb: 'Grundlage · 2 Tage im Wechsel, 3×/Woche',
+  ppl: 'Fortgeschritten · 3 Tage rotierend',
+  upper: 'Fortgeschritten · 4 Tage, je 2× Ober- und Unterkörper',
+  pullfocus: 'Ziel: mehr Klimmzüge · 3 Tage · schwer + Volumen',
+  dipsfocus: 'Ziel: stärkere Dips · 3 Tage · schwer + Volumen',
+  weighted: 'Ab ca. 10 Klimmzügen / 15 Dips · Startgewicht anpassen',
+  skills: 'Ab ca. 10 Klimmzügen · Muscle-up, Front Lever, L-Sit, Handstand',
+  legscore: 'Ergänzung · 1 Tag · zu einem Oberkörper-Plan'
+};
 
 /* ---------- Zustand ---------- */
 const KEYS = ['customEx', 'plans', 'activePlanId', 'sessions', 'bw', 'settings', 'ladders', 'active', 'lastBackup'];
@@ -493,7 +714,8 @@ function renderToday(){
     h += `<div class="card hero"><div class="muted small">${esc(p.name)}</div><div class="title">${esc(day ? day.name : 'Keine Trainingstage')}</div>`;
     if (p.days.length > 1) h += `<div class="chips">${p.days.map(d => `<button class="chip ${day && d.id === day.id ? 'on' : ''}" data-act="selDay" data-id="${d.id}">${esc(d.name)}</button>`).join('')}</div>`;
     if (day && day.items.length){
-      h += `<div class="items">${day.items.map(it => { const ex = exById(it.exId); return `<div class="row"><span>${esc(ex.name)}</span><span class="acc" style="white-space:nowrap">${fmtTarget(ex, it)}</span></div>`; }).join('')}</div>`;
+      h += `<div class="items">${day.items.map(it => { const ex = exById(it.exId); return `<button class="row" style="width:100%;text-align:left" data-act="info" data-id="${it.exId}"><span>${esc(ex.name)}</span><span class="acc" style="white-space:nowrap">${fmtTarget(ex, it)}</span></button>`; }).join('')}</div>
+        <div class="muted small" style="margin:-6px 0 10px">Übung antippen für die Anleitung</div>`;
       h += `<button class="btn-acc big" data-act="start" data-id="${day.id}">Training starten</button>`;
     } else if (day){
       h += `<p class="muted">Dieser Tag hat noch keine Übungen.</p><button class="btn" data-act="planEdit" data-id="${p.id}">Plan bearbeiten</button>`;
@@ -521,9 +743,9 @@ function renderPlans(){
       <div class="row" style="justify-content:flex-start;gap:8px">${on ? '' : `<button class="btn-acc sm" data-act="planActive" data-id="${p.id}">Aktiv setzen</button>`}<button class="btn sm" data-act="planEdit" data-id="${p.id}">Bearbeiten</button></div></div>`;
   });
   h += `<button class="btn-acc" data-act="planNew">Neuer Plan</button>
-    <div class="card" style="margin-top:12px"><h2>Vorlage hinzufügen</h2>
-    <select id="tplSel">${Object.keys(TEMPLATE_NAMES).map(k => `<option value="${k}">${TEMPLATE_NAMES[k]}</option>`).join('')}</select>
-    <div style="height:10px"></div><button class="btn" data-act="planTpl">Hinzufügen</button></div>`;
+    <div class="card" style="margin-top:12px"><h2>Vorlagen</h2><p class="muted small" style="margin-top:0">Eine Vorlage wird als Kopie zu deinen Plänen hinzugefügt und lässt sich danach frei anpassen.</p>
+    <div class="list">${Object.keys(TEMPLATE_NAMES).map(k => { const have = S.plans.some(p => p.name === TEMPLATE_NAMES[k]);
+      return `<div class="li"><span>${esc(TEMPLATE_NAMES[k])}${have ? ' <span class="muted small">(vorhanden)</span>' : ''}<br><span class="muted small">${esc(TEMPLATE_DESC[k] || '')}</span></span><button class="btn sm" data-act="planTpl" data-id="${k}">+</button></div>`; }).join('')}</div></div>`;
   $('page-plans').innerHTML = h;
 }
 
@@ -548,7 +770,7 @@ function renderDayEditor(){
   let h = `<label class="f" for="dayName">Name des Tages</label><input id="dayName" data-f="dayName" type="text" value="${esc(d.name)}"><label class="f">Übungen</label>`;
   d.items.forEach((it, i) => {
     const ex = exById(it.exId);
-    h += `<div class="it-card"><div class="row"><b>${esc(ex.name)}</b><div class="mini"><button data-act="itUp" data-i="${i}" aria-label="Nach oben">↑</button><button data-act="itDown" data-i="${i}" aria-label="Nach unten">↓</button><button data-act="itDel" data-i="${i}" aria-label="Entfernen">✕</button></div></div>
+    h += `<div class="it-card"><div class="row"><span style="display:flex;gap:8px;align-items:center;min-width:0"><button class="qbtn" data-act="info" data-id="${it.exId}" aria-label="Anleitung">?</button><b>${esc(ex.name)}</b></span><div class="mini"><button data-act="itUp" data-i="${i}" aria-label="Nach oben">↑</button><button data-act="itDown" data-i="${i}" aria-label="Nach unten">↓</button><button data-act="itDel" data-i="${i}" aria-label="Entfernen">✕</button></div></div>
       <div class="it-grid">
         <div><label>Sätze</label><input type="text" inputmode="numeric" data-f="it" data-i="${i}" data-k="sets" value="${it.sets}"></div>
         <div><label>Ziel ${ex.type === 'time' ? '(s)' : '(Wdh.)'}</label><input type="text" inputmode="numeric" data-f="it" data-i="${i}" data-k="target" value="${it.target}"></div>
@@ -570,13 +792,13 @@ function renderLadders(){
       <div class="bar"><i style="width:${Math.round(idx / n * 100)}%"></i></div>`;
     l.steps.forEach((s, i) => {
       const ex = exById(s.ex), goal = s.sets + '×' + s.target + unit(ex) + (s.kg ? ' mit +' + s.kg + ' kg' : '');
-      if (i < idx) h += `<div class="step done"><span class="ico acc">✓</span><span>${esc(ex.name)} · ${goal}</span></div>`;
+      if (i < idx) h += `<div class="step done" data-act="info" data-id="${s.ex}"><span class="ico acc">✓</span><span>${esc(ex.name)} · ${goal}</span></div>`;
       else if (i === idx){
         const bv = bestV(s.ex, s.kg);
-        h += `<div class="step cur"><span class="ico acc">▶</span><div style="flex:1"><b>${esc(ex.name)}</b><div class="small">Ziel ${goal}</div>
+        h += `<div class="step cur"><span class="ico acc">▶</span><div style="flex:1"><div class="row"><b>${esc(ex.name)}</b><button class="qbtn" data-act="info" data-id="${s.ex}" aria-label="Anleitung">?</button></div><div class="small">Ziel ${goal}</div>
           <div class="muted small">Bisher bestes: ${bv ? fmtVal(ex, bv) + (s.kg ? ' (mit ≥ ' + s.kg + ' kg)' : '') : '–'}</div>
           <div class="row" style="justify-content:flex-start;gap:8px;margin-top:8px"><button class="btn sm" data-act="ladderDone" data-id="${l.id}">Als erreicht markieren</button>${idx > 0 ? `<button class="btn sm" data-act="ladderBack" data-id="${l.id}">Stufe zurück</button>` : ''}</div></div></div>`;
-      } else h += `<div class="step lock"><span class="ico">🔒︎</span><span>${esc(ex.name)} · ${goal}</span></div>`;
+      } else h += `<div class="step lock" data-act="info" data-id="${s.ex}"><span class="ico">🔒︎</span><span>${esc(ex.name)} · ${goal}</span></div>`;
     });
     if (idx >= n && idx > 0) h += `<button class="btn sm" data-act="ladderBack" data-id="${l.id}" style="margin-top:6px">Letzte Stufe zurücksetzen</button>`;
     h += `</div>`;
@@ -637,7 +859,7 @@ function renderStats(){
   // Rekorde
   const recs = withData.slice().sort((a, c) => CAT_ORDER.indexOf(a.cat) - CAT_ORDER.indexOf(c.cat));
   h += `<div class="card"><h2>Persönliche Rekorde</h2>${recs.length ? '<div class="list">' + recs.map(e => { const x = b[e.id];
-    return `<div class="li"><span>${esc(e.name)}</span><span class="acc" style="text-align:right">${fmtVal(e, x.maxV)}${x.maxKg ? '<br><span class="small">+' + fmtN(x.maxKg) + ' kg × ' + x.maxKgReps + '</span>' : ''}</span></div>`; }).join('') + '</div>' : '<p class="muted small">Noch keine Daten.</p>'}</div>`;
+    return `<div class="li" data-act="info" data-id="${e.id}"><span>${esc(e.name)}</span><span class="acc" style="text-align:right">${fmtVal(e, x.maxV)}${x.maxKg ? '<br><span class="small">+' + fmtN(x.maxKg) + ' kg × ' + x.maxKgReps + '</span>' : ''}</span></div>`; }).join('') + '</div>' : '<p class="muted small">Noch keine Daten.</p>'}</div>`;
   // Körpergewicht
   const bwSorted = S.bw.slice().sort((a, c) => a.date.localeCompare(c.date)), lb = latestBw();
   h += `<div class="card"><div class="row"><h2 style="margin:0">Körpergewicht</h2><button class="btn sm" data-act="openBw">Eintragen</button></div>`;
@@ -681,7 +903,7 @@ function renderMore(){
     ${num('testDays', 'Max-Test-Erinnerung (Tage)')}</div>
     <div class="card"><h2>Übungen</h2><p class="muted small" style="margin-top:0">${BUILTIN.length} eingebaute Übungen${custom.length ? ', ' + custom.length + ' eigene' : ''}.</p>
     ${custom.length ? '<div class="list">' + custom.map(e => `<div class="li"><span>${esc(e.name)}<br><span class="muted small">${CATS[e.cat]} · ${e.type === 'time' ? 'Sekunden' : 'Wdh.'}${e.weighted ? ' · +kg' : ''}</span></span><button class="btn sm" data-act="exDel" data-id="${e.id}">Entfernen</button></div>`).join('') + '</div>' : ''}
-    <button class="btn" data-act="openEx" style="margin-top:8px">Eigene Übung anlegen</button></div>
+    <button class="btn-acc" data-act="library" style="margin-top:8px">Übungsbibliothek mit Anleitungen</button><button class="btn" data-act="openEx">Eigene Übung anlegen</button></div>
     <div class="card"><h2>Datensicherung</h2>
     <p class="muted small" style="margin-top:0">Deine Daten liegen nur auf diesem iPhone. Löschst du das App-Icon, sind sie weg. Sichere regelmässig, z. B. in die Dateien-App.<br>Letzte Sicherung: <b>${S.lastBackup ? fmtDateY(S.lastBackup) : 'noch nie'}</b></p>
     ${num('backupDays', 'Erinnerung nach (Tage)')}
@@ -725,7 +947,7 @@ function renderWorkout(){
   if (e){
     const ex = exById(e.exId), n = e.done.length, isT = ex.type === 'time', last = lastPerf(e.exId);
     h += `<div class="card"><div class="muted small">${CATS[ex.cat]} · Satz ${n + 1} / ${e.sets}${n >= e.sets ? ' (Zusatzsatz)' : ''}</div>
-      <div class="wo-name">${esc(ex.name)}</div><div class="acc">Ziel ${fmtTarget(ex, e)}</div>
+      <div class="row" style="align-items:flex-start"><div class="wo-name">${esc(ex.name)}</div><button class="qbtn" style="margin-top:4px" data-act="info" data-id="${e.exId}" aria-label="Anleitung">?</button></div><div class="acc">Ziel ${fmtTarget(ex, e)}</div>
       ${last ? `<div class="muted small" style="margin-top:4px">Letztes Mal: ${last}</div>` : ''}
       ${a.restEnd ? restRing() : ''}
       <div class="counter"><button data-act="dec" aria-label="Weniger">−</button><div class="cval" id="cval">${wv.v}${isT ? '<span style="font-size:24px"> s</span>' : ''}</div><button data-act="inc" aria-label="Mehr">+</button></div>
@@ -854,7 +1076,44 @@ function renderSess(){
     ${s.notes ? `<div class="card"><div class="muted small">Notiz</div>${esc(s.notes)}</div>` : ''}
     <div style="height:10px"></div><button class="btn-danger" data-act="sessDel">Eintrag löschen</button>`;
 }
-function openPicker(cb){ pickCb = cb; $('pickQ').value = ''; renderPick(); openSheet('sheet-pick'); }
+function openPicker(cb, title){ pickCb = cb; $('pickTitle').textContent = title || 'Übung wählen'; $('pickQ').value = ''; renderPick(); openSheet('sheet-pick'); }
+
+/* ---------- Übungsanleitung ---------- */
+let infoEx = null, figRaf = null, figT0 = 0, figPaused = false, figPauseAt = 0;
+function openInfo(id){ infoEx = id; figT0 = 0; figPaused = false; renderInfo(); openSheet('sheet-info'); $('sheet-info').scrollTop = 0; startFig(); }
+function startFig(){ if (figRaf) cancelAnimationFrame(figRaf); figRaf = requestAnimationFrame(figLoop); }
+function figLoop(ts){
+  figRaf = null;
+  const fig = FIG[infoEx], g = $('figG');
+  if (!fig || !g || $('sheet-info').hidden) return;
+  if (!figT0) figT0 = ts;
+  const r = poseAt(fig, figPaused ? figPauseAt : (ts - figT0) / 1000);
+  g.innerHTML = drawFig(r.p);
+  document.querySelectorAll('#figLbl span').forEach((s, i) => s.classList.toggle('on', fig.f.length > 1 && i === r.i));
+  if (fig.f.length > 1 && !figPaused) figRaf = requestAnimationFrame(figLoop);
+}
+function renderInfo(){
+  const ex = exById(infoEx), fig = FIG[infoEx], d = DESC[infoEx];
+  $('infoTitle').textContent = ex.name;
+  let h = '';
+  if (fig){
+    const lb = fig.lb || (fig.f.length > 1 ? ['Start', 'Ende'] : ['Position halten']);
+    h += `<div class="fig" data-act="figToggle"><svg viewBox="${fig.vb || '0 0 200 160'}" role="img" aria-label="Skizze ${esc(ex.name)}">${drawProps(fig)}<g id="figG"></g>${drawFront(fig)}</svg></div>
+      <div class="figlbl" id="figLbl">${lb.map(l => `<span>${esc(l)}</span>`).join('')}</div>`;
+  } else h += `<p class="muted">Für eigene Übungen gibt es keine Skizze.</p>`;
+  h += `<div class="muted small" style="margin-bottom:12px">${CATS[ex.cat]} · ${ex.type === 'time' ? 'Halten (Sekunden)' : 'Wiederholungen'}${ex.weighted ? ' · Zusatzgewicht möglich' : ''}${fig && fig.f.length > 1 ? ' · Skizze antippen zum Anhalten' : ''}</div>`;
+  if (d){
+    h += `<div class="card"><div class="muted small">Muskeln</div>${esc(d.m)}</div>`;
+    h += `<div class="card"><h2>So geht's</h2><ol class="steps">${d.s.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${d.tip ? `<p class="muted small" style="margin:8px 0 0">${esc(d.tip)}</p>` : ''}</div>`;
+    h += `<div class="card"><h2>Typische Fehler</h2><ul class="errs">${d.e.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
+    const chips = (list, t) => list && list.length ? `<div class="muted small" style="margin:4px 0 6px">${t}</div><div class="chips">${list.map(id => `<button class="chip" data-act="info" data-id="${id}">${esc(exById(id).name)}</button>`).join('')}</div>` : '';
+    if ((d.ez && d.ez.length) || (d.hd && d.hd.length)) h += `<div class="card"><h2>Varianten</h2>${chips(d.ez, 'Leichter')}${chips(d.hd, 'Schwerer')}</div>`;
+  }
+  const lads = LADDERS.map(l => { const ix = l.steps.map((s, i) => s.ex === infoEx ? i + 1 : 0).filter(Boolean); return ix.length ? `${esc(l.name)}: Stufe ${ix[0]}${ix.length > 1 ? '–' + ix[ix.length - 1] : ''}` : ''; }).filter(Boolean);
+  const b = bests()[infoEx];
+  if (lads.length || b) h += `<div class="card">${lads.length ? `<div class="muted small">In den Leitern</div>${lads.join('<br>')}` : ''}${b ? `<div class="muted small" style="margin-top:${lads.length ? 10 : 0}px">Deine Bestleistung</div><span class="acc">${fmtVal(ex, b.maxV)}${b.maxKg ? ' · +' + fmtN(b.maxKg) + ' kg × ' + b.maxKgReps : ''}</span>` : ''}</div>`;
+  $('infoBody').innerHTML = h;
+}
 function renderPick(){
   const q = $('pickQ').value.trim().toLowerCase();
   const list = allEx().filter(e => !e.deleted && (!q || e.name.toLowerCase().includes(q)));
@@ -921,6 +1180,15 @@ document.addEventListener('click', ev => {
   const plan = S.plans.find(p => p.id === editPlanId);
   switch (act){
     case 'closeSheet': closeSheet(id); break;
+    case 'info': openInfo(id); break;
+    case 'infoClose': closeSheet('sheet-info'); if (figRaf){ cancelAnimationFrame(figRaf); figRaf = null; } break;
+    case 'figToggle': {
+      const fig = FIG[infoEx]; if (!fig || fig.f.length < 2) break;
+      if (figPaused){ figPaused = false; figT0 = performance.now() - figPauseAt * 1000; startFig(); }
+      else { figPaused = true; figPauseAt = (performance.now() - figT0) / 1000; }
+      break;
+    }
+    case 'library': openPicker(exId => openInfo(exId), 'Übungsbibliothek'); break;
     case 'resume': openWorkout(); break;
     case 'selDay': selDayId = id; renderToday(); break;
     case 'start': { const p = activePlan(), d = p && p.days.find(x => x.id === id); if (d) beginWorkout(newActive(d.name, p.id, d.id, d.items)); break; }
@@ -961,7 +1229,7 @@ document.addEventListener('click', ev => {
     case 'planActive': S.activePlanId = id; selDayId = null; save('activePlanId'); renderPlans(); renderToday(); toast('Plan aktiviert'); break;
     case 'planEdit': editPlanId = id; renderPlanEditor(); openSheet('sheet-plan'); break;
     case 'planNew': { const p = { id: uid(), name: 'Neuer Plan', days: [{ id: uid(), name: 'Tag A', items: [] }] }; S.plans.push(p); save('plans'); renderPlans(); editPlanId = p.id; renderPlanEditor(); openSheet('sheet-plan'); break; }
-    case 'planTpl': { const k = $('tplSel').value; if (TEMPLATES[k]){ S.plans.push(TEMPLATES[k]()); save('plans'); renderPlans(); toast('Vorlage hinzugefügt'); } break; }
+    case 'planTpl': if (TEMPLATES[id]){ S.plans.push(TEMPLATES[id]()); save('plans'); renderPlans(); toast(`«${TEMPLATE_NAMES[id]}» hinzugefügt`); } break;
     case 'planDel':
       if (plan && confirm(`Plan «${plan.name}» löschen?`)){
         S.plans = S.plans.filter(p => p.id !== plan.id);

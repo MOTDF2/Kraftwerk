@@ -2,7 +2,8 @@
 
 Private Offline-PWA für Training mit eigenem Körpergewicht inkl. Klimmzüge und Dips. Kein Login, keine Cloud, Daten nur auf dem Gerät (IndexedDB). Design «Kraftwerk»: dunkel, Akzent Lime `#C6F432`.
 
-- Hosting: GitHub Pages (öffentliches Repo), URL: _noch eintragen_
+- Hosting: GitHub Pages (öffentliches Repo `motdf2/Kraftwerk`, Branch `main`, Root), URL: https://motdf2.github.io/Kraftwerk/
+- Arbeitsweise: Claude arbeitet in `D:\CLAUDE-CODE\kraftwerk` (Git-Arbeitskopie): vor Änderungen `git pull`, danach Commit (deutsch, mit Version) und `git push`. Commit-Identität: `motdf2 <motdf2@users.noreply.github.com>`.
 - Sprache: Deutsch (Schweiz, `ss` statt `ß`), metrisch
 
 ## Dateien
@@ -36,6 +37,18 @@ Eingebaute Übungen (`BUILTIN`) und Leitern (`LADDERS`) stehen im Code; ihre `id
 ## Backup-Format
 `{app:'kraftwerk', version:1, exported, data:{…alle Keys ausser lastBackup}}`. Import prüft `app` und `version`, überspringt Einträge ohne `date`/`entries`, fragt vor dem Überschreiben. Export via `navigator.share({files})`, Rückfall Download.
 
+## Planvorlagen
+`TEMPLATES` (Fabrik-Funktionen) + `TEMPLATE_NAMES` + `TEMPLATE_DESC`, Schlüssel: start, nobar, short, fb, ppl, upper, pullfocus, dipsfocus, weighted, skills, legscore. Beim ersten Start werden ppl, fb, start angelegt. Vorlagen werden als Kopie (neue ids) eingefügt; «(vorhanden)» erkennt man nur am gleichen Namen. Item-Format in `tpl()`: `[exId, sets, target, kg, rest]`.
+
+## Übungsanleitungen (seit v3)
+- `DESC[id]`: `{m: Muskeln, s: [Schritte], e: [Fehler], tip?, ez?: [leichter], hd?: [schwerer]}` – für jede eingebaute Übung. Verweise nur auf existierende `BUILTIN`-ids.
+- `FIG[id]`: Strichfigur-Animation `{f: [Posen], p: Requisiten, lb?: Phasen-Labels, sp?: [Sek. vorwärts, zurück], vb?: viewBox, nf?: kein Boden}`.
+  Pose: `h` Hüfte, `t` Rumpfwinkel, `n` Kopfwinkel, `a/a2` Arm nah/fern, `l/l2` Bein nah/fern, als `[Winkel1, Winkel2]` (0 = vorne/rechts, 90 = unten) oder `K(x, y, b)` = Zielpunkt per 2-Gelenk-IK (`b` = Beugeseite ±1). `f:1` Füsse nach oben, `fa` Fusswinkel.
+  Boden y = 150, Figur schaut nach rechts, Segmentlängen in `SEG`. Requisiten: `bar`, `lowbar`, `pbar`, `box`, `wall`.
+  Seitenansicht: Griffbreite (Chin-up, breit, Archer, Diamond) ist nur im Text beschrieben; diese Übungen nutzen die Klimmzug- bzw. Liegestütz-Figur.
+- Neue Posen prüfen: Galerie im Browser rendern (`drawProps(f) + drawFig(pose)` für erste/letzte Pose) und ansehen.
+- Einstieg: `data-act="info" data-id=<exId>` überall (Heute, Training «?», Plan-Editor, Leitern, Rekorde, Mehr → Übungsbibliothek). Eigene Übungen haben keine Skizze.
+
 ## Fachregeln
 - **Automatische Steigerung** (nur Planübungen, Einstellung `autoProg`): alle geplanten Sätze mit ≥ Ziel (und ≥ geplantem kg) → Zeitübung +5 s; gewichtsfähige Übung mit `weightProg` ab Ziel ≥ `repCap` (ohne kg) bzw. ≥ 10 (mit kg) → +2,5 kg und Ziel 6; sonst +1 Wdh. Wird direkt im Plan gespeichert.
 - **Leitern**: Stufe gilt als erreicht, wenn in einem Training ≥ `sets` Sätze mit `v ≥ target` und `kg ≥ step.kg` gemacht wurden → nächste Stufe. Manuell «Als erreicht markieren» / «Stufe zurück» möglich.
@@ -52,6 +65,11 @@ Eingebaute Übungen (`BUILTIN`) und Leitern (`LADDERS`) stehen im Code; ihre `id
 
 ## Bewusst nicht enthalten
 - Keine Push-Benachrichtigungen, keine Synchronisation, kein Login.
+
+## Versionen
+- v1: Erstauslieferung
+- v2: 8 zusätzliche Planvorlagen, Vorlagen als Liste mit Beschreibung im Pläne-Tab
+- v3: Übungsanleitungen mit animierten Strichfiguren für alle 40 Übungen, Übungsbibliothek
 
 ## Offene Punkte
 - Status-Leiste mit `status-bar-style=default` auf dunklem Design auf echtem Gerät prüfen (Screenshot).
