@@ -73,6 +73,17 @@ main{padding:4px 16px 28px}
 .heat{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;grid-auto-columns:1fr;gap:3px}
 .heat i{aspect-ratio:1;border-radius:3px;background:#262626}
 .heat i.on{background:var(--accent)}
+.catbar{display:grid;grid-template-columns:72px 1fr 28px 40px;gap:8px;align-items:center;font-size:14px;margin:7px 0}
+.catbar .cb{position:relative;height:10px;background:#262626;border-radius:5px}
+.catbar .cb i{display:block;height:100%;background:var(--accent);border-radius:5px}
+.catbar .cb b{position:absolute;top:-3px;width:2px;height:16px;background:#fff;opacity:.7}
+.catbar span:nth-child(3),.catbar span:nth-child(4){text-align:right}
+.lad-ov{display:grid;grid-template-columns:92px 1fr;gap:4px 10px;align-items:center;font-size:14px}
+.lad-ov .dots{display:flex;gap:4px;flex-wrap:wrap}
+.lad-ov .dots i{width:12px;height:12px;border-radius:50%;background:#2a2a2a}
+.lad-ov .dots i.d{background:var(--accent)}
+.lad-ov .dots i.c{background:transparent;border:2px solid var(--accent)}
+.lad-ov .fc{grid-column:2;font-size:12px;color:var(--muted);margin-bottom:6px}
 .heat i.fut{background:transparent}
 svg.chart{width:100%;height:auto;display:block}
 .seg{display:flex;background:var(--surface2);border-radius:10px;padding:3px;gap:3px}
@@ -213,7 +224,7 @@ ul.errs li{margin-bottom:4px}
     <button class="icon-btn" data-act="closeSheet" data-id="sheet-test" aria-label="Schliessen"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <h2>Max-Test</h2>
   </div>
-  <p class="muted small">Ein Satz bis zum Muskelversagen, sauber ausgeführt. Gut aufwärmen.</p>
+  <p class="muted small">Ein Satz bis zum Muskelversagen, sauber ausgeführt. Gut aufwärmen. Passt das Ergebnis zu einer höheren Leiterstufe, schlägt die App sie dir vor.</p>
   <label class="f" for="testEx">Übung</label>
   <select id="testEx"></select>
   <label class="f" for="testV">Wiederholungen bzw. Sekunden</label>
@@ -665,6 +676,43 @@ function bestV(exId, minKg){
   S.sessions.forEach(s => (s.entries || []).forEach(e => { if (e.exId === exId) e.sets.forEach(d => { if ((d.kg || 0) >= minKg && d.v > m) m = d.v; }); }));
   return m;
 }
+/* Max-Test → Leiterstufe: Eine Stufe gilt als «drauf», wenn der Maximalsatz ≥ 1,5 × Stufenziel ist (z. B. 3×5 ⇒ 8 Wdh.)
+   und das Zusatzgewicht ≥ Stufengewicht. Vorschlag = Stufe nach der höchsten erfüllten. */
+const TEST_FACTOR = 1.5;
+function ladderSuggest(exId, v, kg){
+  const out = [];
+  LADDERS.forEach(l => {
+    let met = -1;
+    l.steps.forEach((s, i) => { if (s.ex === exId && v >= Math.ceil(s.target * TEST_FACTOR) && (kg || 0) >= s.kg) met = i; });
+    const cur = S.ladders[l.id] || 0, to = Math.min(met + 1, l.steps.length);
+    if (met >= 0 && to > cur) out.push({ l, from: cur, to });
+  });
+  return out;
+}
+/* Prognose für die aktuelle Leiterstufe: pro Training der «zählende» Wert = schwächster der besten `sets` Sätze
+   (mit ≥ Stufengewicht). Lineare Steigung über die letzten bis 8 Trainings → Wochen bis zum Ziel. */
+function ladderForecast(st){
+  const pts = S.sessions.filter(s => s.type !== 'test').map(s => {
+    const e = (s.entries || []).find(x => x.exId === st.ex); if (!e) return null;
+    const vs = e.sets.filter(d => (d.kg || 0) >= st.kg).map(d => d.v).sort((a, b) => b - a);
+    return vs.length >= st.sets ? { t: new Date(s.date).getTime() / 864e5, y: vs[st.sets - 1] } : null;
+  }).filter(Boolean).sort((a, b) => a.t - b.t).slice(-8);
+  if (pts.length < 3 || pts[pts.length - 1].t - pts[0].t < 7) return { txt: 'Prognose ab 3 Trainings' };
+  const n = pts.length, mt = pts.reduce((a, p) => a + p.t, 0) / n, my = pts.reduce((a, p) => a + p.y, 0) / n;
+  const slope = pts.reduce((a, p) => a + (p.t - mt) * (p.y - my), 0) / pts.reduce((a, p) => a + (p.t - mt) ** 2, 0);
+  const now = pts[n - 1].y;
+  if (now >= st.target) return { txt: 'Ziel fast erreicht – nächstes Training kann reichen' };
+  if (!(slope > 0.001)) return { txt: 'Zurzeit kein Fortschritt erkennbar', flat: true };
+  const wk = Math.max(1, Math.ceil((st.target - now) / slope / 7));
+  return { txt: wk > 26 ? 'Prognose: mehr als ein halbes Jahr' : `Prognose: ca. ${wk} Woche${wk > 1 ? 'n' : ''}`, wk };
+}
+/* Sätze pro Muskelgruppe (pull/push/legs/core) seit Zeitpunkt t, ohne Max-Tests */
+function setsByCat(since){
+  const c = { pull: 0, push: 0, legs: 0, core: 0 };
+  S.sessions.forEach(s => { if (s.type === 'test' || new Date(s.date).getTime() < since) return;
+    s.entries.forEach(e => { const k = exById(e.exId).cat; if (k in c) c[k] += e.sets.length; }); });
+  return c;
+}
 function lastPerf(exId){
   const s = sortedSessions().find(s => (s.entries || []).some(e => e.exId === exId));
   if (!s) return '';
@@ -838,6 +886,14 @@ function renderLadders(){
   const b = bests();
   let h = `<p class="muted small" style="margin-top:0">Jede Leiter führt Stufe für Stufe zur nächsten Übung. Erreichst du im Training das Ziel der aktuellen Stufe, wird die nächste automatisch freigeschaltet.</p>
     <button class="btn-acc" data-act="startLadder" style="margin-bottom:14px">Leiter-Training starten</button>`;
+  // Skill-Übersicht: alle Leitern auf einen Blick mit Prognose für die aktuelle Stufe
+  const fcs = {};
+  h += `<div class="card"><h2>Übersicht</h2><div class="lad-ov">${LADDERS.map(l => {
+    const idx = Math.min(S.ladders[l.id] || 0, l.steps.length), st = l.steps[idx];
+    const fc = fcs[l.id] = st ? ladderForecast(st) : null;
+    return `<span>${esc(l.name)}</span><div class="dots">${l.steps.map((_, i) => `<i class="${i < idx ? 'd' : i === idx ? 'c' : ''}"></i>`).join('')}</div>
+      <div class="fc">${st ? esc(exById(st.ex).name) + ' · ' + fc.txt : 'Abgeschlossen'}</div>`; }).join('')}</div>
+    <div class="muted small">Prognose aus dem Trend deiner letzten Trainings – nur ein Richtwert.</div></div>`;
   LADDERS.forEach(l => {
     const idx = Math.min(S.ladders[l.id] || 0, l.steps.length), n = l.steps.length;
     h += `<div class="card"><div class="row"><h2 style="margin:0">${esc(l.name)}</h2><span class="muted small">${idx >= n ? 'Abgeschlossen' : 'Stufe ' + (idx + 1) + ' / ' + n}</span></div>
@@ -849,6 +905,7 @@ function renderLadders(){
         const bv = bestV(s.ex, s.kg);
         h += `<div class="step cur"><span class="ico acc">▶</span><div style="flex:1"><div class="row"><b>${esc(ex.name)}</b><button class="qbtn" data-act="info" data-id="${s.ex}" aria-label="Anleitung">?</button></div><div class="small">Ziel ${goal}</div>
           <div class="muted small">Bisher bestes: ${bv ? fmtVal(ex, bv) + (s.kg ? ' (mit ≥ ' + s.kg + ' kg)' : '') : '–'}</div>
+          <div class="muted small">${fcs[l.id] ? fcs[l.id].txt : ''}</div>
           <div class="row" style="justify-content:flex-start;gap:8px;margin-top:8px"><button class="btn sm" data-act="ladderDone" data-id="${l.id}">Als erreicht markieren</button>${idx > 0 ? `<button class="btn sm" data-act="ladderBack" data-id="${l.id}">Stufe zurück</button>` : ''}</div></div></div>`;
       } else h += `<div class="step lock" data-act="info" data-id="${s.ex}"><span class="ico">🔒︎</span><span>${esc(ex.name)} · ${goal}</span></div>`;
     });
@@ -894,6 +951,21 @@ function renderStats(){
     if (k === today) future = true;
   }
   h += `<div class="card"><h2>Letzte 12 Wochen</h2><div class="heat">${cells}</div></div>`;
+  // Sätze pro Muskelgruppe: diese Woche und Schnitt der letzten 4 Wochen
+  const wsT = weekStart(new Date()).getTime(), cw = setsByCat(wsT), c4 = setsByCat(wsT - 4 * 7 * 864e5), cPrev = {};
+  Object.keys(c4).forEach(k => { cPrev[k] = (c4[k] - cw[k]) / 4; });
+  const mxC = Math.max(1, ...Object.values(cw), ...Object.values(cPrev));
+  const hints = [];
+  if (cPrev.push + cPrev.pull >= 8){
+    if (cPrev.push > cPrev.pull * 1.5) hints.push('Du drückst deutlich mehr als du ziehst. Für gesunde Schultern mindestens gleich viel ziehen (Klimmzüge, Rows).');
+    else if (cPrev.pull > cPrev.push * 1.5) hints.push('Du ziehst deutlich mehr als du drückst – Liegestütz oder Dips ergänzen.');
+    if (cPrev.legs < 3) hints.push('Kaum Beintraining in den letzten Wochen.');
+    if (cPrev.core < 3) hints.push('Kaum Rumpftraining in den letzten Wochen.');
+  }
+  h += `<div class="card"><h2>Sätze pro Muskelgruppe</h2>
+    ${CAT_ORDER.map(k => `<div class="catbar"><span>${CATS[k]}</span><div class="cb"><i style="width:${Math.round(cw[k] / mxC * 100)}%"></i><b style="left:${Math.round(cPrev[k] / mxC * 100)}%"></b></div><span class="acc">${cw[k]}</span><span class="muted">Ø ${fmtN(cPrev[k], 0)}</span></div>`).join('')}
+    <div class="muted small" style="margin-top:6px">Balken = diese Woche, Strich und Ø = Schnitt der 4 Wochen davor.</div>
+    ${hints.map(t => `<div class="ok-line" style="background:#2a230c;margin:8px 0 0">${t}</div>`).join('')}</div>`;
   // Verlauf je Übung
   const withData = allEx().filter(e => b[e.id]);
   if (withData.length){
@@ -1087,8 +1159,9 @@ setInterval(tick, 250);
 
 function finishResult(){
   const a = S.active, notes = ($('finNotes') ? $('finNotes').value.trim() : '');
-  const entries = a.entries.filter(e => e.done.length).map(e => ({ exId: e.exId, sets: e.done.map(d => ({ v: d.v, kg: d.kg || 0 })) }));
-  const before = bests(), msgs = [], prog = [];
+  // tg/ts/tk = geplantes Ziel, Sätze, kg (seit v9, für den Deload-Hinweis)
+  const entries = a.entries.filter(e => e.done.length).map(e => ({ exId: e.exId, sets: e.done.map(d => ({ v: d.v, kg: d.kg || 0 })), tg: e.target, ts: e.sets, tk: e.kg || 0 }));
+  const before = bests(), msgs = [], prog = [], deload = [];
   entries.forEach(e => {
     const bf = before[e.exId], ex = exById(e.exId); if (!bf) return;
     const mv = Math.max(...e.sets.map(d => d.v)), mk = Math.max(...e.sets.map(d => d.kg));
@@ -1102,7 +1175,20 @@ function finishResult(){
       if (e.planIdx == null) return;
       const it = day.items[e.planIdx]; if (!it || it.exId !== e.exId) return;
       const ok = e.done.length >= e.sets && e.done.slice(0, e.sets).every(d => d.v >= e.target && (d.kg || 0) >= e.kg);
-      if (!ok) return;
+      if (!ok){
+        // Deload: dasselbe Ziel schon im letzten Training dieses Tages verfehlt → Senkung vorschlagen
+        if (!e.done.length) return;
+        const prev = sortedSessions().find(s => s.type !== 'test' && s.planId === a.planId && s.dayId === a.dayId && s.entries.some(x => x.exId === e.exId && x.tg != null));
+        const pe = prev && prev.entries.find(x => x.exId === e.exId && x.tg != null);
+        if (!pe || pe.tg !== e.target || (pe.tk || 0) !== (e.kg || 0)) return;
+        if (!(pe.sets.length < pe.ts || pe.sets.slice(0, pe.ts).some(d => d.v < pe.tg || (d.kg || 0) < (pe.tk || 0)))) return;
+        const ex = exById(e.exId), from = { target: it.target, kg: it.kg || 0 }, to = { ...from };
+        if (ex.weighted && from.kg > 0) to.kg = Math.max(0, from.kg - 2.5);
+        else if (ex.type === 'time') to.target = Math.max(5, from.target - 5);
+        else to.target = Math.max(1, from.target - 1);
+        if (to.target !== from.target || to.kg !== from.kg) deload.push({ planId: plan.id, dayId: day.id, i: e.planIdx, exId: e.exId, from, to });
+        return;
+      }
       const ex = exById(e.exId), from = { target: it.target, kg: it.kg || 0 };
       if (ex.type === 'time'){ it.target = e.target + 5; msgs.push(`${esc(ex.name)}: nächstes Mal ${it.sets}×${it.target} s`); }
       else if (ex.weighted && S.settings.weightProg && e.target >= (e.kg > 0 ? 10 : S.settings.repCap)){
@@ -1124,10 +1210,14 @@ function finishResult(){
   const sess = { id: uid(), date: new Date(a.startedAt).toISOString(), type: 'workout', planId: a.planId, dayId: a.dayId, dayName: a.dayName,
     dur: Math.round((Date.now() - a.startedAt) / 1000), notes, entries };
   if (prog.length) sess.prog = prog;
-  return { sess, msgs };
+  return { sess, msgs, deload };
 }
 /* Beim Löschen eines Trainings dessen Steigerungen (Plan-Ziele, Leiterstufen) zurücknehmen –
    aber nur, wenn der Wert noch genau so steht (nicht inzwischen von Hand oder einem späteren Training geändert). */
+function planItem(p){
+  const day = (S.plans.find(x => x.id === p.planId) || { days: [] }).days.find(d => d.id === p.dayId);
+  const it = day && day.items[p.i]; return it && it.exId === p.exId ? it : null;
+}
 function revertProg(s){
   let n = 0, skipped = 0;
   (s.prog || []).slice().reverse().forEach(p => {
@@ -1151,7 +1241,11 @@ function renderFinish(){
   if (finResult){
     $('finBody').innerHTML = `<div style="font-size:26px;font-weight:700;margin:6px 0 4px" class="acc">Gespeichert</div>
       <p class="muted" style="margin-top:0">${fmtDur(finResult.sess.dur)} · ${finResult.sess.entries.reduce((x, e) => x + e.sets.length, 0)} Sätze</p>
-      ${finResult.msgs.length ? finResult.msgs.map(m => `<div class="ok-line">${m}</div>`).join('') : '<p class="muted">Gut gemacht. Beim nächsten Mal geht mehr.</p>'}
+      ${finResult.msgs.length ? finResult.msgs.map(m => `<div class="ok-line">${m}</div>`).join('') : (finResult.deload.length ? '' : '<p class="muted">Gut gemacht. Beim nächsten Mal geht mehr.</p>')}
+      ${finResult.deload.map((d, k) => { const ex = exById(d.exId), it = { sets: '', target: d.to.target, kg: d.to.kg };
+        return `<div class="ok-line" style="background:#2a230c"><b>${esc(ex.name)}</b>: Ziel zweimal in Folge verfehlt. Etwas leichter bringt dich oft schneller weiter.
+          <div class="row" style="margin-top:8px;gap:8px;justify-content:flex-start">${d.applied ? `<span class="acc">Gesenkt auf ${fmtTarget(ex, { ...it, sets: (planItem(d) || {}).sets || '' })}</span>`
+          : `<button class="btn sm" data-act="deloadApply" data-i="${k}">Ziel senken auf ${d.to.kg !== d.from.kg ? '+' + fmtN(d.to.kg) + ' kg' : d.to.target + unit(ex)}</button>`}</div></div>`; }).join('')}
       <div style="height:12px"></div><button class="btn-acc" data-act="finClose">Fertig</button>`;
     return;
   }
@@ -1326,8 +1420,15 @@ document.addEventListener('click', ev => {
     case 'testSave': {
       const v = parseNum($('testV').value), kg = parseNum($('testKg').value), exId = $('testEx').value;
       if (!(v > 0)){ toast('Bitte einen Wert eingeben'); break; }
-      S.sessions.push({ id: uid(), date: new Date().toISOString(), type: 'test', dayName: 'Max-Test', dur: 0, notes: '', entries: [{ exId, sets: [{ v: Math.round(v), kg: kg > 0 ? kg : 0 }] }] });
-      save('sessions'); renderAll(); renderTestList(); closeSheet('sheet-test'); toast('Test gespeichert'); break;
+      const ts = { id: uid(), date: new Date().toISOString(), type: 'test', dayName: 'Max-Test', dur: 0, notes: '', entries: [{ exId, sets: [{ v: Math.round(v), kg: kg > 0 ? kg : 0 }] }] };
+      S.sessions.push(ts);
+      // Einstufung: passende Leiterstufe vorschlagen (wird beim Löschen des Tests zurückgenommen)
+      const sug = ladderSuggest(exId, Math.round(v), kg > 0 ? kg : 0), moved = [];
+      sug.forEach(g => { const st = g.l.steps[g.to];
+        if (confirm(`Leiter «${g.l.name}»: Dein Test passt zu Stufe ${g.to + 1}${st ? ' (' + exById(st.ex).name + ' ' + st.sets + '×' + st.target + unit(exById(st.ex)) + (st.kg ? ' +' + st.kg + ' kg' : '') + ')' : ' – Leiter abgeschlossen'}. Bisher Stufe ${g.from + 1}. Dorthin springen?`)){
+          S.ladders[g.l.id] = g.to; (ts.prog = ts.prog || []).push({ k: 'ladder', id: g.l.id, from: g.from, to: g.to }); moved.push(g.l.name); } });
+      if (moved.length) save('ladders');
+      save('sessions'); renderAll(); renderTestList(); closeSheet('sheet-test'); toast(moved.length ? 'Test gespeichert, Leiter angepasst: ' + moved.join(', ') : 'Test gespeichert'); break;
     }
     case 'openBw': $('bwDate').value = dayKey(new Date()); $('bwKg').value = latestBw() ? fmtN(latestBw().kg) : ''; renderBwList(); openSheet('sheet-bw'); break;
     case 'bwSave': {
@@ -1349,6 +1450,7 @@ document.addEventListener('click', ev => {
     case 'testsReset': {
       const n = S.sessions.filter(s => s.type === 'test').length; if (!n) break;
       if (confirm(`Alle ${n} Max-Tests endgültig löschen? Trainings bleiben erhalten. Das lässt sich nicht rückgängig machen (ausser mit einer Sicherung).`)){
+        sortedSessions().filter(s => s.type === 'test').forEach(revertProg); // neueste zuerst: Leiter-Einstufungen zurücknehmen
         S.sessions = S.sessions.filter(s => s.type !== 'test'); save('sessions'); renderAll(); toast('Max-Tests zurückgesetzt');
       } break;
     }
@@ -1407,6 +1509,13 @@ document.addEventListener('click', ev => {
       S.sessions.push(finResult.sess); S.active = null; selDayId = null;
       save('sessions'); save('plans'); save('ladders'); save('active');
       closeSheet('sheet-wo'); keepAwake(false); renderFinish(); renderAll(); $('sheet-fin').scrollTop = 0; break;
+    }
+    case 'deloadApply': {
+      const d = finResult && finResult.deload[i], it = d && planItem(d); if (!d || d.applied) break;
+      if (!it || it.target !== d.from.target || (it.kg || 0) !== d.from.kg){ toast('Plan wurde inzwischen geändert'); break; }
+      it.target = d.to.target; it.kg = d.to.kg; d.applied = true;
+      (finResult.sess.prog = finResult.sess.prog || []).push({ k: 'item', planId: d.planId, dayId: d.dayId, i: d.i, exId: d.exId, from: d.from, to: d.to });
+      save('plans'); save('sessions'); renderFinish(); renderAll(); break;
     }
     case 'finClose': finResult = null; closeSheet('sheet-fin'); setTab('today'); break;
   }

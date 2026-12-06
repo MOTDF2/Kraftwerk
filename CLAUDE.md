@@ -62,6 +62,10 @@ Eingebaute Übungen (`BUILTIN`) und Leitern (`LADDERS`) stehen im Code; ihre `id
 ## Fachregeln
 - **Automatische Steigerung** (nur Planübungen, Einstellung `autoProg`): alle geplanten Sätze mit ≥ Ziel (und ≥ geplantem kg) → Zeitübung +5 s; gewichtsfähige Übung mit `weightProg` ab Ziel ≥ `repCap` (ohne kg) bzw. ≥ 10 (mit kg) → +2,5 kg und Ziel 6; sonst +1 Wdh. Wird direkt im Plan gespeichert.
 - **Steigerung hängt an gespeicherten Trainings** (seit v8): Jedes Training speichert in `prog` seine Änderungen: `{k:'item', planId, dayId, i, exId, from:{target,kg}, to:{target,kg}}` bzw. `{k:'ladder', id, from, to}`. Beim Löschen (`revertProg`): Wert steht noch auf `to` → zurück auf `from`; sonst bei gleichem Gewicht nur den eigenen Schritt abziehen (funktioniert in beliebiger Lösch-Reihenfolge); Gewichtssprünge und Leitern nur bei exakter Übereinstimmung, sonst Hinweis «bitte im Plan prüfen». Trainings vor v8 haben kein `prog` → nichts wird zurückgenommen.
+- **Max-Test stuft Leitern ein** (v9): Stufe gilt als «drauf», wenn Maximalsatz ≥ `TEST_FACTOR` (1,5) × Stufenziel und kg ≥ Stufengewicht; vorgeschlagen wird die Stufe nach der höchsten erfüllten, nur wenn höher als die aktuelle (Rückfrage). Sprung wird als `prog` am Test gespeichert → Test löschen/«Alle zurücksetzen» nimmt ihn zurück.
+- **Deload-Hinweis** (v9): Plan-Übung im aktuellen und im letzten Training desselben Plantags mit gleichem Ziel (`tg`/`tk`) verfehlt (nur wenn Sätze gemacht) → im Abschluss-Sheet «Ziel senken» (Wdh. −1, Zeit −5 s, mit kg −2,5 kg). Nur auf Knopfdruck; wird als `prog` des Trainings gespeichert. Session-Entries tragen seit v9 `tg, ts, tk` (geplantes Ziel, Sätze, kg).
+- **Sätze pro Muskelgruppe** (v9, Statistik): diese Woche vs. Ø der 4 Wochen davor (ohne Max-Tests). Hinweise ab Ø Drücken+Ziehen ≥ 8: Verhältnis > 1,5 oder Beine/Rumpf < 3 Sätze.
+- **Leiter-Prognose** (v9): pro Training zählt der schwächste der besten `sets` Sätze (≥ Stufengewicht); lineare Steigung über max. 8 Trainings (mind. 3, über ≥ 7 Tage) → Wochen bis Ziel. Übersicht oben im Reiter Leitern.
 - **Leitern**: Stufe gilt als erreicht, wenn in einem Training ≥ `sets` Sätze mit `v ≥ target` und `kg ≥ step.kg` gemacht wurden → nächste Stufe. Manuell «Als erreicht markieren» / «Stufe zurück» möglich.
 - **Rekorde**: werden beim Speichern gegen alle bisherigen Einträge (inkl. Max-Tests) verglichen; erste Einträge zählen nicht als Rekord.
 - **Max-Tests löschen**: einzeln über den Eintrag (Statistik oder Max-Test-Sheet antippen → «Eintrag löschen»), alle über «Alle Max-Tests zurücksetzen» in Statistik → Max-Tests (löscht nur `type:'test'`, Trainings bleiben; Rekorde rechnen danach ohne die Tests).
@@ -89,6 +93,7 @@ Eingebaute Übungen (`BUILTIN`) und Leitern (`LADDERS`) stehen im Code; ihre `id
 - v6: Leiter-Button auf Heute entfernt; freies Training: Übungen vor dem Start wählen
 - v7: Countdown statt Stoppuhr bei Zeitübungen; Signalton auf iOS robuster entsperrt, Einstellung «Ton auch bei Stummschaltung»
 - v8: Gelöschtes Training nimmt seine automatischen Steigerungen und Leiterstufen zurück
+- v9: aus App-Vergleich (Calisthenics Corner, Lever, Level Up, Hevy, Thenx): Max-Test stuft Leitern ein, Sätze pro Muskelgruppe, Deload-Hinweis, Leiter-Übersicht mit Prognose. Offen aus dem Vergleich: Anstrengung pro Satz (RPE); Watch/Widgets/Push als PWA nicht machbar.
 
 ## Offene Punkte
 - Status-Leiste mit `status-bar-style=default` auf dunklem Design auf echtem Gerät prüfen (Screenshot).
