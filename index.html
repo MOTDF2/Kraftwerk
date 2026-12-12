@@ -1101,8 +1101,9 @@ function renderLad(){
   const off = S.settings.ladOff || [];
   let h;
   if (ladMode === 'plan'){
+    const use = planUsage();
     h = `<p class="muted small">Der Platzhalter zeigt im Training immer die aktuelle Stufe der Leiter. Schaffst du sie, geht es beim nächsten Mal automatisch mit der nächsten weiter.</p><div class="list">${LADDERS.map(l => { const r = resolveItem({ ladder: l.id }), ex = exById(r.exId);
-      return `<button class="li" data-act="ladPick" data-id="${l.id}"><span>${esc(l.name)}<br><span class="muted small">Aktuell: ${esc(ex.name)} ${fmtTarget(ex, r)}</span></span><span class="acc">+</span></button>`; }).join('')}</div>`;
+      return `<button class="li" data-act="ladPick" data-id="${l.id}"><span>${esc(l.name)}<br><span class="muted small">Aktuell: ${esc(ex.name)} ${fmtTarget(ex, r)}</span>${useTxt(use['L:' + l.id])}</span><span class="acc">+</span></button>`; }).join('')}</div>`;
   } else {
     h = `<p class="muted small">Wähle die Leitern für heute. Pro Leiter wird die aktuelle Stufe trainiert; schwere Stufen bekommen längere Pausen.</p>`
       + LADDERS.filter(l => (S.ladders[l.id] || 0) < l.steps.length).map(l => { const st = l.steps[S.ladders[l.id] || 0], ex = exById(st.ex);
@@ -1475,7 +1476,18 @@ function renderFree(){
   $('freeBody').innerHTML = h;
 }
 let pickLib = false;
-function openPicker(cb, title, lib){ pickCb = cb; pickLib = !!lib; $('pickTitle').textContent = title || 'Übung wählen'; $('pickQ').value = ''; renderPick(); openSheet('sheet-pick'); }
+let pickUse = null;
+function openPicker(cb, title, lib, use){ pickCb = cb; pickLib = !!lib; pickUse = use || null; $('pickTitle').textContent = title || 'Übung wählen'; $('pickQ').value = ''; renderPick(); openSheet('sheet-pick'); }
+/* Wo kommt eine Übung im bearbeiteten Plan schon vor? key = exId bzw. 'L:'+Leiter-id → Liste von Tagesnamen ('dieser Tag' für den offenen Tag).
+   Leiter-Platzhalter zählen unter ihrer Leiter und unter der Übung ihrer aktuellen Stufe. */
+function planUsage(){
+  const p = S.plans.find(x => x.id === editPlanId), u = {};
+  const add = (k, n) => { const a = u[k] || (u[k] = []); if (!a.includes(n)) a.push(n); };
+  if (p) p.days.forEach(d => { const n = d.id === editDayId ? 'dieser Tag' : d.name;
+    d.items.forEach(it => { if (it.ladder) add('L:' + it.ladder, n); add(resolveItem(it).exId, n); }); });
+  return u;
+}
+const useTxt = a => a && a.length ? `<br><span class="small" style="color:#FFB86B">Schon in: ${a.map(esc).join(', ')}</span>` : '';
 
 /* ---------- Übungsanleitung ---------- */
 let infoEx = null, figRaf = null, figT0 = 0, figPaused = false, figPauseAt = 0;
@@ -1517,7 +1529,7 @@ function renderPick(){
   const q = $('pickQ').value.trim().toLowerCase();
   const list = (pickLib ? MOB.concat(allEx()) : allEx()).filter(e => !e.deleted && (!q || e.name.toLowerCase().includes(q)));
   $('pickList').innerHTML = (pickLib ? ['warm'].concat(CAT_ORDER, ['cool']) : CAT_ORDER).map(c => { const l = list.filter(e => e.cat === c); if (!l.length) return '';
-    return `<div class="pick-cat">${CATS[c]}</div><div class="list">${l.map(e => `<button class="li" data-act="pickEx" data-id="${e.id}"><span>${esc(e.name)}</span><span class="muted small">${e.type === 'time' ? 'Sek.' : 'Wdh.'}${e.weighted ? ' · +kg' : ''}</span></button>`).join('')}</div>`; }).join('')
+    return `<div class="pick-cat">${CATS[c]}</div><div class="list">${l.map(e => `<button class="li" data-act="pickEx" data-id="${e.id}"><span>${esc(e.name)}${pickUse ? useTxt(pickUse[e.id]) : ''}</span><span class="muted small">${e.type === 'time' ? 'Sek.' : 'Wdh.'}${e.weighted ? ' · +kg' : ''}</span></button>`).join('')}</div>`; }).join('')
     || '<p class="muted">Keine Übung gefunden.</p>';
 }
 function renderTestList(){
@@ -1677,7 +1689,7 @@ document.addEventListener('click', ev => {
     case 'itUp': case 'itDown': { const d = curDay(); if (d){ const j = act === 'itUp' ? i - 1 : i + 1; if (j >= 0 && j < d.items.length){ const t = d.items[i]; d.items[i] = d.items[j]; d.items[j] = t; save('plans'); renderDayEditor(); } } break; }
     case 'itDel': { const d = curDay(); if (d){ d.items.splice(i, 1); save('plans'); renderDayEditor(); } break; }
     case 'itAdd': openPicker(exId => { const d = curDay(); if (!d) return; const ex = exById(exId);
-      d.items.push({ exId, sets: 3, target: ex.type === 'time' ? 30 : 8, kg: 0, rest: null }); save('plans'); renderDayEditor(); }); break;
+      d.items.push({ exId, sets: 3, target: ex.type === 'time' ? 30 : 8, kg: 0, rest: null }); save('plans'); renderDayEditor(); }, 'Übung wählen', false, planUsage()); break;
     case 'pickEx': { closeSheet('sheet-pick'); const cb = pickCb; pickCb = null; if (cb) cb(id); break; }
     /* Leitern */
     case 'ladderDone': { const l = LADDERS.find(x => x.id === id); S.ladders[id] = Math.min((S.ladders[id] || 0) + 1, l.steps.length); save('ladders'); renderLadders(); toast('Stufe abgeschlossen'); break; }
