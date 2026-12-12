@@ -269,6 +269,24 @@ ul.errs li{margin-bottom:4px}
 </div>
 
 <!-- Freies Training zusammenstellen -->
+<!-- Standortbestimmung -->
+<div class="sheet" id="sheet-assess" hidden>
+  <div class="sheet-head">
+    <button class="icon-btn" data-act="closeSheet" data-id="sheet-assess" aria-label="Schliessen"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2>Standortbestimmung</h2>
+  </div>
+  <div id="assessBody"></div>
+</div>
+
+<!-- Leiter wählen: Leiter-Training bzw. Leiter-Platzhalter im Plan -->
+<div class="sheet" id="sheet-lad" hidden>
+  <div class="sheet-head">
+    <button class="icon-btn" data-act="closeSheet" data-id="sheet-lad" aria-label="Schliessen"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="ladTitle">Leiter-Training</h2>
+  </div>
+  <div id="ladBody"></div>
+</div>
+
 <div class="sheet" id="sheet-free" hidden>
   <div class="sheet-head">
     <button class="icon-btn" data-act="closeSheet" data-id="sheet-free" aria-label="Schliessen"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -338,6 +356,8 @@ const Storage = {
 const APP_ID = 'kraftwerk', BACKUP_VERSION = 1;
 const CATS = { pull: 'Ziehen', push: 'Drücken', legs: 'Beine', core: 'Rumpf', warm: 'Aufwärmen', cool: 'Dehnen' };
 const CAT_ORDER = ['pull', 'push', 'legs', 'core'];
+/* Einseitige Übungen: Ziel gilt «je Seite» */
+const SIDE = new Set(['lunge', 'bulgarian', 'box_pistol', 'pistol', 'glute_bridge', 'calf', 'archer_pull', 'archer_push', 'side_plank']);
 const BUILTIN = [
   ['dead_hang','Dead Hang','pull','time',0], ['scap_pull','Scapula Pulls','pull','reps',0],
   ['aus_row','Australian Rows','pull','reps',0], ['band_pull','Klimmzug mit Band','pull','reps',0],
@@ -359,17 +379,21 @@ const BUILTIN = [
   ['plank','Unterarmstütz','core','time',0], ['side_plank','Seitstütz','core','time',0],
   ['hollow','Hollow Hold','core','time',0], ['knee_raise','Knieheben hängend','core','reps',0],
   ['leg_raise','Beinheben hängend','core','reps',0], ['ttb','Toes to Bar','core','reps',0],
-  ['tuck_lsit','Tuck L-Sit','core','time',0], ['lsit','L-Sit','core','time',0]
-].map(([id, name, cat, type, w]) => ({ id, name, cat, type, weighted: !!w, builtin: true }));
+  ['tuck_lsit','Tuck L-Sit','core','time',0], ['lsit','L-Sit','core','time',0],
+  ['pike_elev','Pike Push-up Füsse erhöht','push','reps',0], ['wall_hs','Handstand an der Wand halten','push','time',0]
+].map(([id, name, cat, type, w]) => ({ id, name, cat, type, weighted: !!w, builtin: true, side: SIDE.has(id) }));
 
 const LADDERS = [
-  { id:'pull', name:'Klimmzug', steps:[['dead_hang',3,30],['scap_pull',3,10],['aus_row',3,12],['neg_pull',3,5],['pullup',3,5],['pullup',3,8],['pullup',3,12],['pullup',3,5,10],['archer_pull',3,4],['muscle_up',3,3]] },
-  { id:'dips', name:'Dips', steps:[['support_hold',3,30],['bench_dip',3,15],['neg_dip',3,5],['dips',3,5],['dips',3,10],['dips',3,15],['dips',3,6,15],['dips',3,6,25]] },
+  { id:'pull', name:'Klimmzug', steps:[['dead_hang',3,30],['scap_pull',3,10],['aus_row',3,12],['neg_pull',3,5],['band_pull',3,8],['pullup',3,3],['pullup',3,5],['pullup',3,8],['pullup',3,12],['pullup',3,5,10],['archer_pull',3,4],['muscle_up',3,3]] },
+  { id:'dips', name:'Dips', steps:[['support_hold',3,30],['bench_dip',3,15],['neg_dip',3,5],['dips',3,5],['dips',3,10],['dips',3,15],['dips',3,8,5],['dips',3,6,15],['dips',3,6,25]] },
   { id:'push', name:'Liegestütz', steps:[['incline_push',3,15],['pushup',3,10],['pushup',3,20],['diamond_push',3,12],['decline_push',3,15],['archer_push',3,6],['pp_push',3,8]] },
-  { id:'hs', name:'Handstand-Drücken', steps:[['pike_push',3,8],['pike_push',3,15],['wall_hspu',3,3],['wall_hspu',3,8]] },
+  { id:'hs', name:'Handstand-Drücken', steps:[['pike_push',3,8],['pike_push',3,15],['wall_hs',3,30],['pike_elev',3,8],['wall_hspu',3,3],['wall_hspu',3,8]] },
   { id:'legs', name:'Beine', steps:[['squat',3,20],['lunge',3,12],['bulgarian',3,10],['box_pistol',3,6],['pistol',3,3],['pistol',3,8]] },
-  { id:'core', name:'Rumpf / L-Sit', steps:[['plank',3,60],['hollow',3,30],['knee_raise',3,12],['tuck_lsit',3,15],['leg_raise',3,10],['lsit',3,10],['ttb',3,10]] }
+  { id:'core', name:'Rumpf / L-Sit', steps:[['plank',3,30],['hollow',3,30],['knee_raise',3,12],['tuck_lsit',3,15],['leg_raise',3,10],['lsit',3,10],['ttb',3,10]] }
 ].map(l => ({ ...l, steps: l.steps.map(([ex, sets, target, kg]) => ({ ex, sets, target, kg: kg || 0 })) }));
+/* Leiter-Datenversion: v10 hat Stufen eingefügt. LADDER_MAP: alter Index → neuer Index (inkl. «abgeschlossen» = alte Länge) */
+const LADDER_V = 2;
+const LADDER_MAP = { pull: [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12], dips: [0, 1, 2, 3, 4, 5, 7, 8, 9], hs: [0, 1, 4, 5, 6] };
 
 /* Aufwärmen/Dehnen: Reihenfolge nicht ändern (laufendes Training speichert abgehakte Indizes) */
 const WARMUP = [{ ex: 'arm_circles', t: 'Armkreisen 30 s' }, { ex: 'scap_pull', t: 'Scapula Pulls 10×' }, { ex: 'arm_swings', t: 'Armschwünge / Band Pull-Aparts 15×' },
@@ -412,6 +436,8 @@ const FIG = {
   decline_push: { p: [['box', 20, 115, 45, 35]], f: [{ h: [98.8, 110.3], t: -5, a: K(138, 148), l: [175, 175] }, { h: [97.7, 126.8], t: 12.6, a: K(138, 148), l: [192.6, 192.6] }] },
   pp_push: { f: [{ h: [105.8, 124.5], t: -25.8, a: K(125, 148), l: [154.2, 154.2] }, { h: [110.6, 139.8], t: -8.75, a: K(125, 148), l: [171.25, 171.25] }], lb: ['Weit nach vorne lehnen', 'Lean halten'] },
   pike_push: { f: [{ h: [100, 100], t: 37, a: K(164, 148, -1), l: K(75, 148, -1) }, { h: [108, 104], t: 62, a: K(164, 148, -1), l: K(75, 148, -1) }], lb: ['Hüfte hoch', 'Kopf Richtung Boden'] },
+  pike_elev: { p: [['box', 52, 120, 36, 30]], f: [{ h: [100, 74], t: 70, a: K(128, 148, -1), l: K(72, 120, -1) }, { h: [104, 80], t: 80, a: K(128, 148, -1), l: K(72, 120, -1) }], lb: ['Füsse auf der Box', 'Kopf Richtung Boden'] },
+  wall_hs: { p: [['wall', 146]], f: [{ h: [130, 68], t: 90, a: K(130, 148), l: [-80, -80] }] },
   wall_hspu: { p: [['wall', 146]], f: [{ h: [130, 68], t: 90, a: K(130, 148), l: [-80, -80] }, { h: [130, 93], t: 90, a: K(130, 148), l: [-80, -80] }] },
   squat: { f: [{ h: [100, 94], t: -90, a: [90, 90], l: K(102, 148, -1) }, { h: [78, 124], t: -55, a: [0, 0], l: K(102, 148, -1) }] },
   lunge: { f: [{ h: [100, 94], t: -90, a: [90, 90], l: K(104, 148, -1), l2: K(98, 148, -1) }, { h: [96, 118], t: -90, a: [90, 90], l: K(128, 148, -1), l2: K(64, 148, -1) }] },
@@ -466,7 +492,9 @@ const DESC = {
   decline_push: { m: 'Obere Brust, Schultern', s: ['Füsse auf Bank oder Stuhl, Hände am Boden', 'Körper gerade halten', 'Brust absenken', 'Hochdrücken'], e: ['Hüfte knickt ein', 'Kopf geht zuerst Richtung Boden'], ez: ['pushup'], hd: ['pike_push', 'pp_push'] },
   archer_push: { m: 'Brust, Trizeps, einseitig betont', s: ['Hände sehr breit', 'Zu einer Seite absenken, der andere Arm bleibt gestreckt', 'Hochdrücken, Seite wechseln'], e: ['Der gestreckte Arm hilft zu viel', 'Körper dreht sich'], tip: 'Die Skizze zeigt die Seitenansicht; die Verlagerung zur Seite ist im Text beschrieben.', ez: ['diamond_push', 'pushup'], hd: ['pp_push'] },
   pp_push: { m: 'Vordere Schulter, Brust', s: ['Hände auf Hüfthöhe neben dem Körper, Finger zur Seite oder nach hinten', 'Schultern weit vor die Hände lehnen', 'Mit gehaltenem Lean absenken, Ellbogen eng', 'Hochdrücken, ohne den Lean zu verlieren'], e: ['Der Lean geht verloren', 'Handgelenke nicht aufgewärmt'], ez: ['pushup'] },
-  pike_push: { m: 'Schultern, Trizeps', s: ['Umgekehrtes V: Hüfte hoch, Hände und Füsse am Boden', 'Kopf zwischen den Händen nach vorne-unten senken', 'Stirn fast am Boden, Ellbogen zeigen nach hinten', 'Zurückdrücken'], e: ['Hüfte sinkt ab', 'Ellbogen nach aussen'], tip: 'Schwerer: Füsse auf eine Erhöhung stellen.', ez: ['pushup'], hd: ['wall_hspu'] },
+  pike_push: { m: 'Schultern, Trizeps', s: ['Umgekehrtes V: Hüfte hoch, Hände und Füsse am Boden', 'Kopf zwischen den Händen nach vorne-unten senken', 'Stirn fast am Boden, Ellbogen zeigen nach hinten', 'Zurückdrücken'], e: ['Hüfte sinkt ab', 'Ellbogen nach aussen'], tip: 'Schwerer: Füsse auf eine Erhöhung stellen.', ez: ['pushup'], hd: ['pike_elev', 'wall_hspu'] },
+  pike_elev: { m: 'Schultern, Trizeps', s: ['Füsse auf eine Box, Bank oder einen Stuhl (ca. Kniehöhe)', 'Hände am Boden, Hüfte hoch, Oberkörper möglichst senkrecht', 'Kopf zwischen den Händen Richtung Boden senken', 'Zurückdrücken'], e: ['Hüfte sinkt nach hinten weg', 'Ellbogen nach aussen'], tip: 'Je höher die Füsse, desto näher am Handstand-Drücken.', ez: ['pike_push'], hd: ['wall_hspu'] },
+  wall_hs: { m: 'Schultern, Trizeps, Rumpf', s: ['Hände schulterbreit, etwa 15–20 cm vor der Wand', 'Mit einem Bein aufschwingen, Fersen an die Wand', 'Arme gestreckt, Körper lang, Bauch fest', 'Kontrolliert wieder abrollen oder abspringen'], e: ['Starkes Hohlkreuz', 'Ellbogen geben nach'], tip: 'Alternativ mit dem Bauch zur Wand hochlaufen – das schult die gerade Linie.', ez: ['pike_push'], hd: ['wall_hspu'] },
   wall_hspu: { m: 'Schultern, Trizeps', s: ['Handstand mit dem Rücken zur Wand', 'Hände schulterbreit, etwa 15–20 cm von der Wand', 'Kontrolliert absenken, bis der Kopf fast den Boden berührt', 'Hochdrücken'], e: ['Kopf aufprallen lassen', 'Starkes Hohlkreuz'], tip: 'Anfangs ein Kissen unter den Kopf legen.', ez: ['pike_push'] },
   squat: { m: 'Oberschenkel, Gesäss', s: ['Füsse schulterbreit, Zehen leicht nach aussen', 'Hüfte nach hinten-unten, Arme nach vorne', 'So tief, wie es sauber geht – Fersen bleiben am Boden', 'Aufstehen und die Hüfte strecken'], e: ['Knie fallen nach innen', 'Fersen heben ab', 'Rücken wird rund'], hd: ['bulgarian', 'box_pistol'] },
   lunge: { m: 'Oberschenkel, Gesäss', s: ['Aufrecht stehen', 'Grossen Schritt nach vorne', 'Hinteres Knie bis knapp über den Boden senken', 'Mit dem vorderen Bein zurückdrücken, Seite wechseln'], e: ['Vorderes Knie fällt nach innen', 'Oberkörper kippt nach vorne'], ez: ['squat'], hd: ['bulgarian'] },
@@ -564,9 +592,13 @@ function poseAt(fig, sec){
 
 function tpl(name, days){
   return { id: uid(), name, days: days.map(([dn, items]) => ({ id: uid(), name: dn,
-    items: items.map(([exId, sets, target, kg, rest]) => ({ exId, sets, target, kg: kg || 0, rest: rest || null })) })) };
+    items: items.map(([exId, sets, target, kg, rest]) => exId.startsWith('L:') ? { ...resolveItem({ ladder: exId.slice(2) }), kg: 0, rest: null }
+      : ({ exId, sets, target, kg: kg || 0, rest: rest || null })) })) };
 }
 const TEMPLATES = {
+  ladder: () => tpl('Leiter-Plan', [
+    ['Tag A', [['L:pull'], ['L:dips'], ['L:legs'], ['L:core']]],
+    ['Tag B', [['L:pull'], ['L:push'], ['L:hs'], ['L:legs'], ['L:core']]]]),
   ppl: () => tpl('Push / Pull / Beine', [
     ['Pull', [['pullup',4,6],['chinup',3,6],['aus_row',3,12],['leg_raise',3,8]]],
     ['Push', [['dips',4,8],['pushup',3,15],['pike_push',3,8],['plank',3,45]]],
@@ -603,10 +635,11 @@ const TEMPLATES = {
   legscore: () => tpl('Beine & Rumpf Extra', [
     ['Beine & Rumpf', [['box_pistol',3,6],['bulgarian',3,10],['nordic_neg',3,4],['calf',3,15],['hollow',3,30],['side_plank',2,30],['ttb',3,6]]]])
 };
-const TEMPLATE_NAMES = { start: 'Einsteiger', nobar: 'Zuhause ohne Stange', short: '20 Minuten kompakt', fb: 'Ganzkörper 3×/Woche',
+const TEMPLATE_NAMES = { ladder: 'Leiter-Plan', start: 'Einsteiger', nobar: 'Zuhause ohne Stange', short: '20 Minuten kompakt', fb: 'Ganzkörper 3×/Woche',
   ppl: 'Push / Pull / Beine', upper: 'Oberkörper / Unterkörper', pullfocus: 'Klimmzug-Spezialisierung', dipsfocus: 'Dips & Brust Fokus',
   weighted: 'Kraft mit Zusatzgewicht', skills: 'Skills: Muscle-up, L-Sit, Handstand', legscore: 'Beine & Rumpf Extra' };
 const TEMPLATE_DESC = {
+  ladder: 'Jedes Niveau · 2 Tage · Übungen folgen automatisch deinen Leiterstufen',
   start: 'Neueinsteiger · 1 Tag, 2–3×/Woche · ohne ganzen Klimmzug',
   nobar: 'Ohne Ausrüstung · 2 Tage · Rows unter einem stabilen Tisch',
   short: 'Wenig Zeit · 1 Tag · kurze Pausen, ca. 20 Minuten',
@@ -622,15 +655,16 @@ const TEMPLATE_DESC = {
 
 /* ---------- Zustand ---------- */
 const KEYS = ['customEx', 'plans', 'activePlanId', 'sessions', 'bw', 'settings', 'ladders', 'active', 'lastBackup'];
-const DEF_SETTINGS = { rest: 90, sound: true, soundSilent: true, wake: true, autoProg: true, weightProg: true, repCap: 12, warmup: true, backupDays: 14, testDays: 42 };
+const DEF_SETTINGS = { rest: 90, sound: true, soundSilent: true, wake: true, autoProg: true, weightProg: true, repCap: 12, warmup: true, backupDays: 14, testDays: 42, ladOff: [] };
 const S = { customEx: [], plans: [], activePlanId: null, sessions: [], bw: [], settings: { ...DEF_SETTINGS }, ladders: {}, active: null, lastBackup: null };
 const save = k => Storage.set(k, S[k]);
 
 async function loadAll(){
   for (const k of KEYS){ const v = await Storage.get(k); if (v !== null) S[k] = v; }
   normalize();
+  if (migrated){ await save('ladders'); await save('sessions'); migrated = false; }
   if (!S.plans.length){
-    S.plans = [TEMPLATES.ppl(), TEMPLATES.fb(), TEMPLATES.start()];
+    S.plans = [TEMPLATES.ladder(), TEMPLATES.fb(), TEMPLATES.ppl()];
     S.activePlanId = S.plans[0].id;
     await save('plans'); await save('activePlanId');
   }
@@ -639,7 +673,18 @@ function normalize(){
   ['customEx', 'plans', 'sessions', 'bw'].forEach(k => { if (!Array.isArray(S[k])) S[k] = []; });
   S.settings = Object.assign({}, DEF_SETTINGS, S.settings || {});
   if (!S.ladders || typeof S.ladders !== 'object') S.ladders = {};
+  migrateLadders();
   if (S.plans.length && !S.plans.find(p => p.id === S.activePlanId)) S.activePlanId = S.plans[0].id;
+}
+
+/* Gespeicherte Leiterstufen und Leiter-Sprünge in prog auf die neuen Stufen-Indizes umrechnen (einmalig) */
+let migrated = false;
+function migrateLadders(){
+  if ((S.ladders._v || 1) >= LADDER_V) return;
+  const m = (id, i) => LADDER_MAP[id] && i != null && LADDER_MAP[id][i] != null ? LADDER_MAP[id][i] : i;
+  Object.keys(LADDER_MAP).forEach(id => { if (S.ladders[id] != null) S.ladders[id] = m(id, S.ladders[id]); });
+  S.sessions.forEach(s => (s.prog || []).forEach(p => { if (p.k === 'ladder'){ p.from = m(p.id, p.from); p.to = m(p.id, p.to); } }));
+  S.ladders._v = LADDER_V; migrated = true;
 }
 
 /* ---------- Abfragen ---------- */
@@ -649,7 +694,8 @@ function exById(id){
 }
 const unit = ex => ex.type === 'time' ? ' s' : '';
 const kgTxt = kg => kg ? ' +' + fmtN(kg) + ' kg' : '';
-const fmtTarget = (ex, it) => it.sets + '×' + it.target + unit(ex) + kgTxt(it.kg);
+const sideTxt = ex => ex.side ? ' je Seite' : '';
+const fmtTarget = (ex, it) => it.sets + '×' + it.target + unit(ex) + sideTxt(ex) + kgTxt(it.kg);
 const fmtVal = (ex, v) => fmtN(v, 0) + (ex.type === 'time' ? ' s' : ' Wdh.');
 const activePlan = () => S.plans.find(p => p.id === S.activePlanId) || null;
 
@@ -688,6 +734,14 @@ function ladderSuggest(exId, v, kg){
     if (met >= 0 && to > cur) out.push({ l, from: cur, to });
   });
   return out;
+}
+/* Leiter-Platzhalter im Plan (item.ladder): zeigt immer die aktuelle Stufe; abgeschlossene Leiter → letzte Stufe */
+const ladderRest = st => exById(st.ex).type === 'time' ? null : (st.kg > 0 || st.target <= 5) ? 180 : st.target <= 8 ? 120 : null;
+function resolveItem(it){
+  if (!it.ladder) return it;
+  const l = LADDERS.find(x => x.id === it.ladder); if (!l) return it;
+  const st = l.steps[Math.min(S.ladders[l.id] || 0, l.steps.length - 1)];
+  return { ...it, exId: st.ex, sets: st.sets, target: st.target, kg: st.kg, rest: it.rest || ladderRest(st) };
 }
 /* Prognose für die aktuelle Leiterstufe: pro Training der «zählende» Wert = schwächster der besten `sets` Sätze
    (mit ≥ Stufengewicht). Lineare Steigung über die letzten bis 8 Trainings → Wochen bis zum Ziel. */
@@ -806,15 +860,15 @@ function renderToday(){
   }
   const tests = S.sessions.filter(s => s.type === 'test');
   const lastTest = tests.length ? tests.map(s => s.date).sort().pop() : null;
-  if (S.sessions.length >= 4 && (!lastTest || daysSince(lastTest) > S.settings.testDays)){
-    h += `<div class="card reminder"><div class="row"><div><b>Zeit für einen Max-Test</b><div class="muted small">${lastTest ? 'Letzter Test ' + fmtDateY(lastTest) : 'Noch kein Test erfasst'}</div></div><button class="btn sm" data-act="openTest">Test</button></div></div>`;
+  if (!lastTest || daysSince(lastTest) > S.settings.testDays){
+    h += `<div class="card reminder"><div class="row"><div><b>${lastTest ? 'Zeit für eine Standortbestimmung' : 'Standortbestimmung'}</b><div class="muted small">${lastTest ? 'Letzter Test ' + fmtDateY(lastTest) : 'Stuft die Leitern ein und passt den Plan an dein Niveau an'}</div></div><button class="btn sm" data-act="openAssess">Starten</button></div></div>`;
   }
   if (p){
     const day = (selDayId && p.days.find(d => d.id === selDayId)) || nextDay(p);
     h += `<div class="card hero"><div class="muted small">${esc(p.name)}</div><div class="title">${esc(day ? day.name : 'Keine Trainingstage')}</div>`;
     if (p.days.length > 1) h += `<div class="chips">${p.days.map(d => `<button class="chip ${day && d.id === day.id ? 'on' : ''}" data-act="selDay" data-id="${d.id}">${esc(d.name)}</button>`).join('')}</div>`;
     if (day && day.items.length){
-      h += `<div class="items">${day.items.map(it => { const ex = exById(it.exId); return `<button class="row" style="width:100%;text-align:left" data-act="info" data-id="${it.exId}"><span>${esc(ex.name)}</span><span class="acc" style="white-space:nowrap">${fmtTarget(ex, it)}</span></button>`; }).join('')}</div>
+      h += `<div class="items">${day.items.map(resolveItem).map(it => { const ex = exById(it.exId); return `<button class="row" style="width:100%;text-align:left" data-act="info" data-id="${it.exId}"><span>${esc(ex.name)}${it.ladder ? ' <span class="badge">LEITER</span>' : ''}</span><span class="acc" style="white-space:nowrap">${fmtTarget(ex, it)}</span></button>`; }).join('')}</div>
         <div class="muted small" style="margin:-6px 0 10px">Übung antippen für die Anleitung</div>`;
       h += `<button class="btn-acc big" data-act="start" data-id="${day.id}">Training starten</button>`;
     } else if (day){
@@ -869,6 +923,14 @@ function renderDayEditor(){
   const d = curDay(); if (!d){ $('dayBody').innerHTML = ''; return; }
   let h = `<label class="f" for="dayName">Name des Tages</label><input id="dayName" data-f="dayName" type="text" value="${esc(d.name)}"><label class="f">Übungen</label>`;
   d.items.forEach((it, i) => {
+    const mini = `<div class="mini"><button data-act="itUp" data-i="${i}" aria-label="Nach oben">↑</button><button data-act="itDown" data-i="${i}" aria-label="Nach unten">↓</button><button data-act="itDel" data-i="${i}" aria-label="Entfernen">✕</button></div>`;
+    if (it.ladder){
+      const r = resolveItem(it), l = LADDERS.find(x => x.id === it.ladder), rx = exById(r.exId);
+      h += `<div class="it-card"><div class="row"><span style="display:flex;gap:8px;align-items:center;min-width:0"><button class="qbtn" data-act="info" data-id="${r.exId}" aria-label="Anleitung">?</button><b>Leiter ${esc(l ? l.name : '?')}</b></span>${mini}</div>
+        <div class="muted small" style="margin:6px 0">Aktuell: ${esc(rx.name)} ${fmtTarget(rx, r)} – folgt automatisch deiner Leiterstufe</div>
+        <div class="it-grid" style="grid-template-columns:1fr 3fr"><div><label>Pause (s)</label><input type="text" inputmode="numeric" data-f="it" data-i="${i}" data-k="rest" value="${it.rest || ''}" placeholder="${ladderRest(l.steps[Math.min(S.ladders[l.id] || 0, l.steps.length - 1)]) || S.settings.rest}"></div></div></div>`;
+      return;
+    }
     const ex = exById(it.exId);
     h += `<div class="it-card"><div class="row"><span style="display:flex;gap:8px;align-items:center;min-width:0"><button class="qbtn" data-act="info" data-id="${it.exId}" aria-label="Anleitung">?</button><b>${esc(ex.name)}</b></span><div class="mini"><button data-act="itUp" data-i="${i}" aria-label="Nach oben">↑</button><button data-act="itDown" data-i="${i}" aria-label="Nach unten">↓</button><button data-act="itDel" data-i="${i}" aria-label="Entfernen">✕</button></div></div>
       <div class="it-grid">
@@ -878,7 +940,7 @@ function renderDayEditor(){
         <div><label>Pause (s)</label><input type="text" inputmode="numeric" data-f="it" data-i="${i}" data-k="rest" value="${it.rest || ''}" placeholder="${S.settings.rest}"></div>
       </div></div>`;
   });
-  h += `<button class="btn-acc" data-act="itAdd">Übung hinzufügen</button>`;
+  h += `<button class="btn-acc" data-act="itAdd">Übung hinzufügen</button><button class="btn" data-act="itAddLad">Leiter hinzufügen</button>`;
   $('dayBody').innerHTML = h;
 }
 
@@ -894,18 +956,20 @@ function renderLadders(){
     return `<span>${esc(l.name)}</span><div class="dots">${l.steps.map((_, i) => `<i class="${i < idx ? 'd' : i === idx ? 'c' : ''}"></i>`).join('')}</div>
       <div class="fc">${st ? esc(exById(st.ex).name) + ' · ' + fc.txt : 'Abgeschlossen'}</div>`; }).join('')}</div>
     <div class="muted small">Prognose aus dem Trend deiner letzten Trainings – nur ein Richtwert.</div></div>`;
+  h += assessCard();
   LADDERS.forEach(l => {
     const idx = Math.min(S.ladders[l.id] || 0, l.steps.length), n = l.steps.length;
     h += `<div class="card"><div class="row"><h2 style="margin:0">${esc(l.name)}</h2><span class="muted small">${idx >= n ? 'Abgeschlossen' : 'Stufe ' + (idx + 1) + ' / ' + n}</span></div>
       <div class="bar"><i style="width:${Math.round(idx / n * 100)}%"></i></div>`;
     l.steps.forEach((s, i) => {
-      const ex = exById(s.ex), goal = s.sets + '×' + s.target + unit(ex) + (s.kg ? ' mit +' + s.kg + ' kg' : '');
+      const ex = exById(s.ex), goal = s.sets + '×' + s.target + unit(ex) + sideTxt(ex) + (s.kg ? ' mit +' + s.kg + ' kg' : '');
       if (i < idx) h += `<div class="step done" data-act="info" data-id="${s.ex}"><span class="ico acc">✓</span><span>${esc(ex.name)} · ${goal}</span></div>`;
       else if (i === idx){
         const bv = bestV(s.ex, s.kg);
         h += `<div class="step cur"><span class="ico acc">▶</span><div style="flex:1"><div class="row"><b>${esc(ex.name)}</b><button class="qbtn" data-act="info" data-id="${s.ex}" aria-label="Anleitung">?</button></div><div class="small">Ziel ${goal}</div>
           <div class="muted small">Bisher bestes: ${bv ? fmtVal(ex, bv) + (s.kg ? ' (mit ≥ ' + s.kg + ' kg)' : '') : '–'}</div>
           <div class="muted small">${fcs[l.id] ? fcs[l.id].txt : ''}</div>
+          ${fcs[l.id] && fcs[l.id].flat && idx > 0 ? '<div class="small" style="color:#FFB86B;margin-top:4px">Seit mehreren Trainings kein Fortschritt. Eine Stufe zurück und sauber aufbauen hilft oft weiter.</div>' : ''}
           <div class="row" style="justify-content:flex-start;gap:8px;margin-top:8px"><button class="btn sm" data-act="ladderDone" data-id="${l.id}">Als erreicht markieren</button>${idx > 0 ? `<button class="btn sm" data-act="ladderBack" data-id="${l.id}">Stufe zurück</button>` : ''}</div></div></div>`;
       } else h += `<div class="step lock" data-act="info" data-id="${s.ex}"><span class="ico">🔒︎</span><span>${esc(ex.name)} · ${goal}</span></div>`;
     });
@@ -914,6 +978,138 @@ function renderLadders(){
   });
   void b;
   $('page-ladders').innerHTML = h;
+}
+
+function testLi(s){
+  const e = s.entries[0], ex = exById(e.exId), d = e.sets[0];
+  if (s.entries.length > 1) return `<button class="li" data-act="openSess" data-id="${s.id}"><span>${esc(s.dayName || 'Standortbestimmung')}<br><span class="muted small">${fmtDateY(s.date)}</span></span><span class="acc">${s.entries.length} Übungen</span></button>`;
+  return `<button class="li" data-act="openSess" data-id="${s.id}"><span>${esc(ex.name)}<br><span class="muted small">${fmtDateY(s.date)}</span></span><span class="acc">${fmtVal(ex, d.v)}${kgTxt(d.kg)}</span></button>`;
+}
+function assessCard(){
+  const tests = sortedSessions().filter(s => s.type === 'test');
+  return `<div class="card"><h2>Standortbestimmung</h2>
+    <p class="muted small" style="margin-top:0">Alle ${Math.round(S.settings.testDays / 7)} Wochen je ein Maximalsatz in 6 Grundübungen. Stuft die Leitern ein, schlägt einen passenden Plan vor und setzt die Plan-Ziele auf rund zwei Drittel deines Maximums.</p>
+    <button class="btn-acc" data-act="openAssess">Standortbestimmung starten</button>
+    <button class="btn" data-act="openTest">Einzelne Übung testen</button>
+    ${tests.length ? '<div class="muted small" style="margin-top:14px">Bisherige Tests</div><div class="list">' + tests.slice(0, 6).map(testLi).join('') + '</div>'
+      + `<p class="muted small" style="margin:8px 0">${tests.length > 6 ? `Die letzten 6 von ${tests.length} Tests. ` : ''}Antippen zum Ansehen oder Löschen; Einstufungen werden dabei zurückgenommen.</p>
+      <button class="btn sm" data-act="testsReset" style="color:#FF9A90">Alle Tests zurücksetzen</button>` : ''}</div>`;
+}
+
+/* ---------- Standortbestimmung ----------
+   Ein Maximalsatz je Grundübung → Leitern einstufen (auch zurück, dann nicht vorausgewählt), Plan nach Klimmzügen vorschlagen,
+   Plan-Ziele = ca. 65 % des Maximums. Alles als prog am Test gespeichert → Löschen nimmt es zurück. */
+const ASSESS = [
+  { k: 'pull', l: 'Ziehen', opts: ['pullup', 'aus_row', 'dead_hang'] },
+  { k: 'dips', l: 'Stützen', opts: ['dips', 'bench_dip', 'support_hold'] },
+  { k: 'push', l: 'Drücken', opts: ['pushup', 'incline_push'] },
+  { k: 'hs', l: 'Schultern', opts: ['pike_push', 'pike_elev', 'wall_hspu'] },
+  { k: 'legs', l: 'Beine', opts: ['squat', 'pistol'] },
+  { k: 'core', l: 'Rumpf', opts: ['hollow', 'plank'] }];
+const REL = { chinup: 'pullup', wide_pull: 'pullup' }; // Plan-Übungen, deren Ziel sich aus einem verwandten Test ableitet
+const targetFor = (ex, max) => ex.type === 'time' ? Math.max(5, Math.round(max * 0.65 / 5) * 5) : Math.max(1, Math.round(max * 0.65));
+function assessPlace(l, exId, v){
+  let met = -1;
+  l.steps.forEach((s, i) => { if (s.ex === exId && !s.kg && v >= Math.ceil(s.target * TEST_FACTOR)) met = i; });
+  if (met >= 0) return Math.min(met + 1, l.steps.length);
+  const first = l.steps.findIndex(s => s.ex === exId); if (first < 0) return null;
+  return v >= Math.ceil(l.steps[first].target * 0.6) ? first : Math.max(0, first - 1);
+}
+let asv = null;
+function openAssess(){ asv = { vals: {}, res: null }; renderAssess(); openSheet('sheet-assess'); $('sheet-assess').scrollTop = 0; }
+function assessRead(){
+  ASSESS.forEach(a => { const sel = document.querySelector(`[data-asx="${a.k}"]`), inp = document.querySelector(`[data-asv="${a.k}"]`);
+    if (sel && inp) asv.vals[a.k] = { ex: sel.value, v: parseNum(inp.value) }; });
+}
+function assessTargets(){
+  const r = asv.res, p = r.plan && r.plan.on ? (r.plan.existing || r.plan.fresh) : activePlan(), list = [];
+  if (!p) return { p: null, list };
+  p.days.forEach(d => d.items.forEach((it, i) => { if (it.ladder || it.kg) return;
+    const x = r.tested.find(y => y.ex === it.exId || y.ex === REL[it.exId]); if (!x) return;
+    const ex = exById(it.exId), to = targetFor(ex, x.v); if (to !== it.target) list.push({ d, i, it, ex, to }); }));
+  return { p, list };
+}
+function renderAssess(){
+  let h;
+  if (!asv.res){
+    h = `<p class="muted small">Gut aufwärmen. Pro Übung ein Satz bis kurz vor dem Versagen, sauber ausgeführt, dazwischen 2–3 Minuten Pause. Nimm die schwerste Variante, die du schaffst. Leer lassen = nicht testen.</p>`;
+    ASSESS.forEach(a => { const cur = asv.vals[a.k] || { ex: a.opts[0], v: NaN }, ex = exById(cur.ex);
+      h += `<div class="it-card"><div class="row"><b>${a.l}</b><button class="qbtn" data-act="info" data-id="${cur.ex}" aria-label="Anleitung">?</button></div>
+        <div class="it-grid" style="grid-template-columns:2fr 1fr"><div><label>Übung</label><select data-asx="${a.k}">${a.opts.map(o => `<option value="${o}" ${o === cur.ex ? 'selected' : ''}>${esc(exById(o).name)}</option>`).join('')}</select></div>
+        <div><label>${ex.type === 'time' ? 'Sekunden' : 'Wdh.'}${ex.side ? ' je Seite' : ''}</label><input type="text" inputmode="numeric" data-asv="${a.k}" value="${cur.v > 0 ? cur.v : ''}" placeholder="–"></div></div></div>`; });
+    h += `<div style="height:8px"></div><button class="btn-acc big" data-act="assessEval">Auswerten</button>`;
+  } else {
+    const r = asv.res, tg = assessTargets();
+    h = `<div class="card"><h2>Ergebnis</h2>${r.tested.map(x => { const ex = exById(x.ex); return `<div class="row" style="padding:4px 0"><span>${esc(ex.name)}</span><span class="acc">${fmtVal(ex, x.v)}${sideTxt(ex)}</span></div>`; }).join('')}</div>`;
+    h += `<div class="card"><h2>Leitern</h2>${r.lad.length ? r.lad.map((c, j) => { const l = LADDERS.find(y => y.id === c.id), st = l.steps[c.to], sx = st && exById(st.ex);
+      return `<label class="chk"><input type="checkbox" data-asl="${j}" ${c.on ? 'checked' : ''}><span><b>${esc(l.name)}</b>: ${c.to > c.from ? 'hoch' : 'zurück'} auf Stufe ${c.to + 1}<br><span class="muted small">${st ? esc(sx.name) + ' ' + fmtTarget(sx, st) : 'Leiter abgeschlossen'} · bisher Stufe ${c.from + 1}</span></span></label>`; }).join('')
+      + (r.lad.some(c => c.to < c.from) ? '<p class="muted small">Zurückstufen ist nicht vorausgewählt – nur ankreuzen, wenn die aktuelle Stufe zu schwer ist.</p>' : '')
+      : '<p class="muted small">Die getesteten Leitern passen bereits.</p>'}</div>`;
+    if (r.plan) h += `<div class="card"><h2>Plan</h2><label class="chk"><input type="checkbox" data-asp="1" ${r.plan.on ? 'checked' : ''}><span>«${esc(TEMPLATE_NAMES[r.plan.key])}» ${r.plan.existing ? 'aktiv setzen' : 'hinzufügen und aktiv setzen'}<br><span class="muted small">${esc(TEMPLATE_DESC[r.plan.key] || '')}</span></span></label></div>`;
+    if (tg.p) h += `<div class="card"><h2>Ziele in «${esc(tg.p.name)}»</h2>${tg.list.length
+      ? '<p class="muted small" style="margin-top:0">Rund zwei Drittel deines Maximums – saubere Sätze mit Luft nach oben. Danach steigert die App automatisch.</p>'
+        + tg.list.map(c => `<div class="row" style="padding:4px 0"><span>${esc(c.ex.name)} <span class="muted small">${esc(c.d.name)}</span></span><span>${c.it.target} → <b class="acc">${c.to}${unit(c.ex)}</b></span></div>`).join('')
+        + `<label class="chk"><input type="checkbox" data-ast="1" ${r.tOn !== false ? 'checked' : ''}>Ziele so übernehmen</label>`
+      : `<p class="muted small" style="margin:0">${tg.p.days.some(d => d.items.some(it => it.ladder)) ? 'Leiter-Übungen folgen den Leiterstufen. ' : ''}Keine weiteren Ziele anzupassen.</p>`}</div>`;
+    h += `<button class="btn-acc big" data-act="assessApply">Speichern</button><button class="btn" data-act="assessBack">Werte ändern</button>`;
+  }
+  $('assessBody').innerHTML = h;
+}
+function assessEval(){
+  assessRead();
+  const tested = ASSESS.map(a => ({ k: a.k, ...(asv.vals[a.k] || {}) })).filter(x => x.v > 0).map(x => ({ ...x, v: Math.round(x.v) }));
+  if (!tested.length){ toast('Bitte mindestens einen Wert eingeben'); return; }
+  const lad = [];
+  tested.forEach(x => { const l = LADDERS.find(y => y.id === x.k); if (!l) return;
+    const cur = Math.min(S.ladders[l.id] || 0, l.steps.length), to = assessPlace(l, x.ex, x.v); if (to == null || to === cur) return;
+    // Zurück nur, wenn die getestete Übung zur aktuellen oder einer höheren Stufe gehört
+    if (to < cur && !l.steps.slice(Math.min(cur, l.steps.length - 1)).some(s => s.ex === x.ex)) return;
+    lad.push({ id: l.id, from: cur, to, on: to > cur }); });
+  const pl = tested.find(y => y.k === 'pull'), dp = tested.find(y => y.k === 'dips');
+  let key = null;
+  if (pl){ const p = pl.ex === 'pullup' ? pl.v : 0, d = dp && dp.ex === 'dips' ? dp.v : 0;
+    key = p < 3 ? 'ladder' : p < 8 ? 'fb' : (p >= 12 && d >= 15) ? 'weighted' : 'ppl'; }
+  const ap = activePlan();
+  let plan = null;
+  if (key && (!ap || ap.name !== TEMPLATE_NAMES[key])){
+    const existing = S.plans.find(x => x.name === TEMPLATE_NAMES[key]) || null;
+    plan = { key, existing, fresh: existing ? null : TEMPLATES[key](), on: true };
+  }
+  asv.res = { tested, lad, plan };
+  renderAssess(); $('sheet-assess').scrollTop = 0;
+}
+function assessApply(){
+  const r = asv.res, tg = assessTargets(), prog = [];
+  const ts = { id: uid(), date: new Date().toISOString(), type: 'test', dayName: 'Standortbestimmung', dur: 0, notes: '',
+    entries: r.tested.map(x => ({ exId: x.ex, sets: [{ v: x.v, kg: 0 }] })) };
+  r.lad.filter(c => c.on).forEach(c => { S.ladders[c.id] = c.to; prog.push({ k: 'ladder', id: c.id, from: c.from, to: c.to }); });
+  if (r.plan && r.plan.on){
+    const p = r.plan.existing || r.plan.fresh; if (!r.plan.existing) S.plans.push(p);
+    prog.push({ k: 'active', from: S.activePlanId, to: p.id }); S.activePlanId = p.id; selDayId = null;
+  }
+  if (r.tOn !== false && tg.p) tg.list.forEach(c => { const from = { target: c.it.target, kg: c.it.kg || 0 }; c.it.target = c.to;
+    prog.push({ k: 'item', planId: tg.p.id, dayId: c.d.id, i: c.i, exId: c.it.exId, from, to: { target: c.to, kg: c.it.kg || 0 } }); });
+  if (prog.length) ts.prog = prog;
+  S.sessions.push(ts); ['sessions', 'ladders', 'plans', 'activePlanId'].forEach(k => save(k));
+  asv = null; closeSheet('sheet-assess'); renderAll(); toast('Standortbestimmung gespeichert');
+}
+
+/* ---------- Leiter wählen (Training bzw. Platzhalter im Plan) ---------- */
+let ladMode = 'train';
+function openLad(mode){ ladMode = mode; $('ladTitle').textContent = mode === 'plan' ? 'Leiter hinzufügen' : 'Leiter-Training'; renderLad(); openSheet('sheet-lad'); }
+function renderLad(){
+  const off = S.settings.ladOff || [];
+  let h;
+  if (ladMode === 'plan'){
+    h = `<p class="muted small">Der Platzhalter zeigt im Training immer die aktuelle Stufe der Leiter. Schaffst du sie, geht es beim nächsten Mal automatisch mit der nächsten weiter.</p><div class="list">${LADDERS.map(l => { const r = resolveItem({ ladder: l.id }), ex = exById(r.exId);
+      return `<button class="li" data-act="ladPick" data-id="${l.id}"><span>${esc(l.name)}<br><span class="muted small">Aktuell: ${esc(ex.name)} ${fmtTarget(ex, r)}</span></span><span class="acc">+</span></button>`; }).join('')}</div>`;
+  } else {
+    h = `<p class="muted small">Wähle die Leitern für heute. Pro Leiter wird die aktuelle Stufe trainiert; schwere Stufen bekommen längere Pausen.</p>`
+      + LADDERS.filter(l => (S.ladders[l.id] || 0) < l.steps.length).map(l => { const st = l.steps[S.ladders[l.id] || 0], ex = exById(st.ex);
+        return `<label class="chk"><input type="checkbox" data-lad="${l.id}" ${off.includes(l.id) ? '' : 'checked'}><span>${esc(l.name)}<br><span class="muted small">${esc(ex.name)} ${fmtTarget(ex, st)}</span></span></label>`; }).join('')
+      + `<div style="height:12px"></div><button class="btn-acc big" data-act="ladGo">Training starten</button>`;
+  }
+  $('ladBody').innerHTML = h;
 }
 
 function lineChart(pts, suffix, empty){
@@ -995,14 +1191,6 @@ function renderStats(){
     if (rel.length) h += `<div class="muted small" style="margin-top:8px">Relative Kraft<br>${rel.join('<br>')}</div>`;
   } else h += `<p class="muted small">Trage dein Gewicht ein, um die relative Kraft zu sehen.</p>`;
   h += `</div>`;
-  // Max-Test
-  const tests = sortedSessions().filter(s => s.type === 'test');
-  h += `<div class="card"><div class="row"><h2 style="margin:0">Max-Tests</h2><button class="btn sm" data-act="openTest">Test erfassen</button></div>
-    ${tests.length ? '<div class="list">' + tests.slice(0, 6).map(s => { const e = s.entries[0], ex = exById(e.exId), d = e.sets[0];
-      return `<button class="li" data-act="openSess" data-id="${s.id}"><span>${esc(ex.name)}<br><span class="muted small">${fmtDateY(s.date)}</span></span><span class="acc">${fmtVal(ex, d.v)}${kgTxt(d.kg)}</span></button>`; }).join('') + '</div>'
-      + `<p class="muted small" style="margin:8px 0">${tests.length > 6 ? `Die letzten 6 von ${tests.length} Tests. ` : ''}Einen Test antippen, um ihn zu löschen.</p>
-         <button class="btn sm" data-act="testsReset" style="color:#FF9A90">Alle Max-Tests zurücksetzen</button>`
-      : `<p class="muted small">Alle ${Math.round(S.settings.testDays / 7)} Wochen einen Satz bis zum Versagen – zeigt den echten Fortschritt.</p>`}</div>`;
   // Verlauf
   const ss = sortedSessions().filter(s => s.type !== 'test');
   h += `<div class="card"><h2>Trainingsverlauf</h2>${ss.length ? '<div class="list">' + ss.slice(0, histLimit).map(s => {
@@ -1173,7 +1361,7 @@ function finishResult(){
     const plan = S.plans.find(p => p.id === a.planId), day = plan && plan.days.find(d => d.id === a.dayId);
     if (day) a.entries.forEach(e => {
       if (e.planIdx == null) return;
-      const it = day.items[e.planIdx]; if (!it || it.exId !== e.exId) return;
+      const it = day.items[e.planIdx]; if (!it || it.ladder || it.exId !== e.exId) return; // Leiter-Platzhalter: Fortschritt über die Leiter
       const ok = e.done.length >= e.sets && e.done.slice(0, e.sets).every(d => d.v >= e.target && (d.kg || 0) >= e.kg);
       if (!ok){
         // Deload: dasselbe Ziel schon im letzten Training dieses Tages verfehlt → Senkung vorschlagen
@@ -1204,7 +1392,7 @@ function finishResult(){
     if (e.sets.filter(d => d.v >= st.target && d.kg >= st.kg).length >= st.sets){
       S.ladders[l.id] = idx + 1; const nx = l.steps[idx + 1];
       prog.push({ k: 'ladder', id: l.id, from: idx, to: idx + 1 });
-      msgs.push(`Leiter ${esc(l.name)}: Stufe ${idx + 1} geschafft${nx ? ' – weiter mit ' + esc(exById(nx.ex).name) : ' – Leiter abgeschlossen'}`);
+      msgs.push(`Leiter ${esc(l.name)}: Stufe ${idx + 1} geschafft${nx ? ' – weiter mit ' + esc(exById(nx.ex).name) + ' ' + fmtTarget(exById(nx.ex), nx) : ' – Leiter abgeschlossen'}`);
     }
   });
   const sess = { id: uid(), date: new Date(a.startedAt).toISOString(), type: 'workout', planId: a.planId, dayId: a.dayId, dayName: a.dayName,
@@ -1231,9 +1419,11 @@ function revertProg(s){
       else skipped++;
     } else if (p.k === 'ladder'){
       if ((S.ladders[p.id] || 0) === p.to){ S.ladders[p.id] = p.from; n++; } else skipped++;
+    } else if (p.k === 'active'){
+      if (S.activePlanId === p.to && S.plans.some(x => x.id === p.from)){ S.activePlanId = p.from; selDayId = null; n++; } else skipped++;
     }
   });
-  if (n){ save('plans'); save('ladders'); }
+  if (n){ save('plans'); save('ladders'); save('activePlanId'); }
   return { n, skipped };
 }
 function renderFinish(){
@@ -1263,7 +1453,7 @@ function renderFinish(){
 /* ---------- Detail, Picker ---------- */
 function renderSess(){
   const s = S.sessions.find(x => x.id === openSessId); if (!s){ $('sessBody').innerHTML = ''; return; }
-  $('sessBody').innerHTML = `<div style="font-size:22px;font-weight:700">${esc(s.type === 'test' ? 'Max-Test' : (s.dayName || 'Training'))}</div>
+  $('sessBody').innerHTML = `<div style="font-size:22px;font-weight:700">${esc(s.dayName || (s.type === 'test' ? 'Max-Test' : 'Training'))}</div>
     <p class="muted" style="margin-top:2px">${new Date(s.date).toLocaleString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}${s.dur ? ' · ' + fmtDur(s.dur) : ''}</p>
     ${s.entries.map(e => { const ex = exById(e.exId); return `<div class="card"><b>${esc(ex.name)}</b><div class="acc" style="margin-top:4px">${e.sets.map(d => d.v + unit(ex) + (d.kg ? ' +' + fmtN(d.kg) + ' kg' : '')).join(' · ')}</div></div>`; }).join('')}
     ${s.notes ? `<div class="card"><div class="muted small">Notiz</div>${esc(s.notes)}</div>` : ''}
@@ -1335,9 +1525,8 @@ function renderTestList(){
   const sel = $('testEx'), cur = sel.value || 'pullup';
   sel.innerHTML = CAT_ORDER.map(c => `<optgroup label="${CATS[c]}">${opts.filter(e => e.cat === c).map(e => `<option value="${e.id}" ${e.id === cur ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</optgroup>`).join('');
   const tests = sortedSessions().filter(s => s.type === 'test').slice(0, 8);
-  $('testList').innerHTML = tests.length ? `<div class="muted small">Bisherige Tests</div><div class="list">${tests.map(s => { const e = s.entries[0], ex = exById(e.exId);
-    return `<button class="li" data-act="openSess" data-id="${s.id}"><span>${esc(ex.name)}<br><span class="muted small">${fmtDateY(s.date)}</span></span><span class="acc">${fmtVal(ex, e.sets[0].v)}${kgTxt(e.sets[0].kg)}</span></button>`; }).join('')}</div>
-    <p class="muted small">Antippen zum Ansehen oder Löschen. Alle zurücksetzen: Statistik → Max-Tests.</p>` : '';
+  $('testList').innerHTML = tests.length ? `<div class="muted small">Bisherige Tests</div><div class="list">${tests.map(testLi).join('')}</div>
+    <p class="muted small">Antippen zum Ansehen oder Löschen. Alle zurücksetzen: Leitern → Standortbestimmung.</p>` : '';
 }
 function renderBwList(){
   const l = S.bw.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 15);
@@ -1402,18 +1591,28 @@ document.addEventListener('click', ev => {
     case 'library': openPicker(exId => openInfo(exId), 'Übungsbibliothek', true); break;
     case 'resume': openWorkout(); break;
     case 'selDay': selDayId = id; renderToday(); break;
-    case 'start': { const p = activePlan(), d = p && p.days.find(x => x.id === id); if (d) beginWorkout(newActive(d.name, p.id, d.id, d.items)); break; }
+    case 'start': { const p = activePlan(), d = p && p.days.find(x => x.id === id); if (d) beginWorkout(newActive(d.name, p.id, d.id, d.items.map(resolveItem))); break; }
     case 'startFree': freeItems = []; renderFree(); openSheet('sheet-free'); break;
     case 'freeAdd': openPicker(exId => { const ex = exById(exId); freeItems.push({ exId, sets: 3, target: ex.type === 'time' ? 30 : 8, kg: 0 }); renderFree(); }); break;
     case 'freeDel': freeItems.splice(+el.dataset.i, 1); renderFree(); break;
     case 'freeUp': case 'freeDown': { const i = +el.dataset.i, j = act === 'freeUp' ? i - 1 : i + 1;
       if (j >= 0 && j < freeItems.length){ [freeItems[i], freeItems[j]] = [freeItems[j], freeItems[i]]; renderFree(); } break; }
     case 'freeGo': if (!freeItems.length) break; closeSheet('sheet-free'); beginWorkout(newActive('Freies Training', null, null, freeItems)); break;
-    case 'startLadder': {
-      const items = LADDERS.map(l => l.steps[S.ladders[l.id] || 0]).filter(Boolean).map(s => ({ exId: s.ex, sets: s.sets, target: s.target, kg: s.kg }));
-      if (!items.length){ toast('Alle Leitern abgeschlossen'); break; }
-      beginWorkout(newActive('Leiter-Training', null, null, items)); break;
+    case 'startLadder': if (LADDERS.every(l => (S.ladders[l.id] || 0) >= l.steps.length)){ toast('Alle Leitern abgeschlossen'); break; } openLad('train'); break;
+    case 'ladGo': {
+      const off = S.settings.ladOff || [];
+      const items = LADDERS.filter(l => !off.includes(l.id) && (S.ladders[l.id] || 0) < l.steps.length)
+        .map(l => resolveItem({ ladder: l.id })).map(({ exId, sets, target, kg, rest }) => ({ exId, sets, target, kg, rest }));
+      if (!items.length){ toast('Bitte mindestens eine Leiter wählen'); break; }
+      closeSheet('sheet-lad'); beginWorkout(newActive('Leiter-Training', null, null, items)); break;
     }
+    case 'ladPick': { const d = curDay(); closeSheet('sheet-lad'); if (!d) break; const r = resolveItem({ ladder: id });
+      d.items.push({ exId: r.exId, sets: r.sets, target: r.target, kg: 0, rest: null, ladder: id }); save('plans'); renderDayEditor(); renderPlans(); renderToday(); break; }
+    case 'itAddLad': openLad('plan'); break;
+    case 'openAssess': openAssess(); break;
+    case 'assessEval': assessEval(); break;
+    case 'assessBack': assessRead(); asv.res = null; renderAssess(); break;
+    case 'assessApply': assessApply(); break;
     case 'export': exportBackup(); break;
     case 'import': $('importFile').value = ''; $('importFile').click(); break;
     case 'openTest': renderTestList(); $('testV').value = ''; $('testKg').value = ''; openSheet('sheet-test'); break;
@@ -1528,6 +1727,14 @@ document.addEventListener('change', ev => {
   if (t.id === 'kgIn'){ const k = parseNum(t.value); wv.kg = isNaN(k) ? 0 : Math.max(0, k); return; }
   if (t.dataset.warm != null && S.active){ S.active.warm[+t.dataset.warm] = t.checked; save('active'); renderWorkout(); return; }
   if (t.dataset.cool != null && S.active){ S.active.cool[+t.dataset.cool] = t.checked; save('active'); renderWorkout(); return; }
+  if (asv && t.dataset.asx != null){ assessRead(); renderAssess(); return; }
+  if (asv && asv.res && t.dataset.asl != null){ asv.res.lad[+t.dataset.asl].on = t.checked; return; }
+  if (asv && asv.res && t.dataset.asp != null){ asv.res.plan.on = t.checked; renderAssess(); return; }
+  if (asv && asv.res && t.dataset.ast != null){ asv.res.tOn = t.checked; return; }
+  if (t.dataset.lad != null){
+    const off = new Set(S.settings.ladOff || []); if (t.checked) off.delete(t.dataset.lad); else off.add(t.dataset.lad);
+    S.settings.ladOff = [...off]; save('settings'); return;
+  }
   if (t.dataset.free != null){
     const it = freeItems[+t.dataset.free]; if (!it) return;
     const k = t.dataset.k, n = parseNum(t.value);
