@@ -63,6 +63,10 @@ main{padding:4px 16px 28px}
 .list .li:last-child{border-bottom:0}
 .badge{font-size:11px;background:var(--accent);color:var(--ink);border-radius:6px;padding:2px 6px;font-weight:700;vertical-align:2px}
 .reminder{border:1px solid #3d4a14;background:#171c0b}
+.rc{display:inline-block;padding:4px 10px;border-radius:14px;font-size:13px;margin:0 6px 6px 0;background:#1f2a0c;color:var(--accent)}
+.rc.l1{background:#2a230c;color:#FFB86B}.rc.l2{background:#2a1414;color:#FF9A90}
+.rate{margin:10px 0 4px}.rate .rbtns{display:flex;gap:8px;margin-top:6px}.rate .chip{flex:1;text-align:center}
+.swap{margin-top:10px;padding:10px;border-radius:12px;background:#141414}.swap .rbtns{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
 .bar{height:6px;background:#2a2a2a;border-radius:4px;overflow:hidden;margin:6px 0 10px}
 .bar i{display:block;height:100%;background:var(--accent)}
 .step{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:10px;margin-bottom:5px;background:#202020;font-size:15px}
@@ -788,6 +792,36 @@ function weekStats(){
   return { count: list.filter(s => s.type !== 'test').length, reps, sets };
 }
 const latestBw = () => S.bw.slice().sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+/* Erholung je Muskelgruppe: jeder Satz der letzten 72 h zählt (schwer 1,5 · passt/unbewertet 1 · leicht 0,6),
+   linear abnehmend über REC_H Stunden ab Trainingsende. ≥ 6 = müde, ≥ 3 = teilweise erholt. */
+const REC_H = { pull: 48, push: 48, legs: 72, core: 24 };
+function recovery(){
+  const now = Date.now(), f = { pull: 0, push: 0, legs: 0, core: 0 };
+  S.sessions.forEach(s => { const hrs = (now - new Date(s.date).getTime() - (s.dur || 0) * 1000) / 36e5; if (hrs > 72) return;
+    (s.entries || []).forEach(e => { const c = exById(e.exId).cat; if (!(c in f)) return;
+      const left = Math.min(1, 1 - Math.max(0, hrs) / REC_H[c]); if (left <= 0) return;
+      e.sets.forEach(d => { f[c] += (d.r === 3 ? 1.5 : d.r === 1 ? 0.6 : 1) * left; }); }); });
+  return f;
+}
+const recLv = v => v >= 6 ? 2 : v >= 3 ? 1 : 0;
+/* Hauptgruppen eines Tages: Kategorien mit mind. einem Viertel der geplanten Sätze */
+function dayCats(day){
+  const c = {}; let t = 0;
+  day.items.map(resolveItem).forEach(it => { const k = exById(it.exId).cat; c[k] = (c[k] || 0) + (+it.sets || 0); t += +it.sets || 0; });
+  return Object.keys(c).filter(k => t && c[k] >= t / 4);
+}
+function recoveryCard(p, day){
+  const rec = recovery(); if (!CAT_ORDER.some(c => recLv(rec[c]))) return '';
+  const lbl = ['erholt', 'teilweise', 'müde'];
+  let h = `<div class="card"><div class="row"><h2 style="margin:0">Erholung</h2><span class="muted small">letzte 72 h</span></div><div style="margin-top:8px">${CAT_ORDER.map(c => `<span class="rc l${recLv(rec[c])}">${CATS[c]} · ${lbl[recLv(rec[c])]}</span>`).join('')}</div>`;
+  const tired = day ? dayCats(day).filter(c => recLv(rec[c]) === 2) : [];
+  if (tired.length){
+    const alt = p.days.find(d => d.id !== day.id && d.items.length && !dayCats(d).some(c => recLv(rec[c]) === 2));
+    h += `<p class="small" style="margin:4px 0 0;color:#FFB86B">${tired.map(c => CATS[c]).join(' und ')} noch müde${alt ? ` – heute lieber «${esc(alt.name)}»?` : ' – heute leichter trainieren oder Ruhetag.'}</p>`
+      + (alt ? `<button class="btn sm" data-act="selDay" data-id="${alt.id}" style="margin-top:8px">«${esc(alt.name)}» wählen</button>` : '');
+  }
+  return h + `</div>`;
+}
 
 /* ---------- UI-Zustand ---------- */
 let tab = 'today', selDayId = null, editPlanId = null, editDayId = null, pickCb = null;
@@ -865,12 +899,14 @@ function renderToday(){
   }
   if (p){
     const day = (selDayId && p.days.find(d => d.id === selDayId)) || nextDay(p);
+    h += recoveryCard(p, day);
     h += `<div class="card hero"><div class="muted small">${esc(p.name)}</div><div class="title">${esc(day ? day.name : 'Keine Trainingstage')}</div>`;
     if (p.days.length > 1) h += `<div class="chips">${p.days.map(d => `<button class="chip ${day && d.id === day.id ? 'on' : ''}" data-act="selDay" data-id="${d.id}">${esc(d.name)}</button>`).join('')}</div>`;
     if (day && day.items.length){
       h += `<div class="items">${day.items.map(resolveItem).map(it => { const ex = exById(it.exId); return `<button class="row" style="width:100%;text-align:left" data-act="info" data-id="${it.exId}"><span>${esc(ex.name)}${it.ladder ? ' <span class="badge">LEITER</span>' : ''}</span><span class="acc" style="white-space:nowrap">${fmtTarget(ex, it)}</span></button>`; }).join('')}</div>
         <div class="muted small" style="margin:-6px 0 10px">Übung antippen für die Anleitung</div>`;
-      h += `<button class="btn-acc big" data-act="start" data-id="${day.id}">Training starten</button>`;
+      h += `<button class="btn-acc big" data-act="start" data-id="${day.id}">Training starten</button>
+        <button class="btn" data-act="startShort" data-id="${day.id}" style="margin-top:8px">Kurzversion (ca. 20 Min.)</button>`;
     } else if (day){
       h += `<p class="muted">Dieser Tag hat noch keine Übungen.</p><button class="btn" data-act="planEdit" data-id="${p.id}">Plan bearbeiten</button>`;
     }
@@ -1287,8 +1323,11 @@ function renderWorkout(){
     const ex = exById(e.exId), n = e.done.length, isT = ex.type === 'time', last = lastPerf(e.exId);
     h += `<div class="card"><div class="muted small">${CATS[ex.cat]} · Satz ${n + 1} / ${e.sets}${n >= e.sets ? ' (Zusatzsatz)' : ''}</div>
       <div class="row" style="align-items:flex-start"><div class="wo-name">${esc(ex.name)}</div><button class="qbtn" style="margin-top:4px" data-act="info" data-id="${e.exId}" aria-label="Anleitung">?</button></div><div class="acc">Ziel ${fmtTarget(ex, e)}</div>
+      ${e.swFrom ? `<div class="muted small">statt ${esc(exById(e.swFrom).name)}</div>` : ''}
       ${last ? `<div class="muted small" style="margin-top:4px">Letztes Mal: ${last}</div>` : ''}
+      ${n === 0 ? (a.swapOpen ? swapBox(e) : `<button class="btn sm" data-act="swapOpen" style="margin-top:8px">Andere Übung</button>`) : ''}
       ${a.restEnd ? restRing() : ''}
+      ${rateRow(a)}
       <div class="counter"><button data-act="dec" aria-label="Weniger">−</button><div class="cval" id="cval">${wv.v}${isT ? '<span style="font-size:24px"> s</span>' : ''}</div><button data-act="inc" aria-label="Mehr">+</button></div>
       ${isT ? `<button class="btn" data-act="sw" id="swBtn" style="margin-bottom:12px">${sw ? 'Countdown anhalten' : 'Countdown starten'}</button>` : ''}
       ${ex.weighted ? `<div class="kgrow"><span class="muted small">Zusatz</span><button data-act="kgDec" aria-label="Weniger Gewicht">−</button><input id="kgIn" type="text" inputmode="decimal" value="${fmtN(wv.kg)}"><button data-act="kgInc" aria-label="Mehr Gewicht">+</button><span class="muted small">kg</span></div>` : ''}
@@ -1306,6 +1345,29 @@ function renderWorkout(){
   $('woBody').innerHTML = h;
   tick();
 }
+/* Satzbewertung: gilt für den zuletzt gespeicherten Satz (a.lastRef), auch nach Wechsel zur nächsten Übung */
+function rateRow(a){
+  const L = a.lastRef, le = L && a.entries[L.i], ld = le && le.done[L.k]; if (!ld) return '';
+  const ex = exById(le.exId);
+  return `<div class="rate"><span class="muted small">Satz eben (${esc(ex.name)} ${ld.v}${unit(ex)}): wie war er?</span><div class="rbtns">${[[1, 'leicht'], [2, 'passt'], [3, 'schwer']].map(([r, t]) =>
+    `<button class="chip ${ld.r === r ? 'on' : ''}" data-act="rate" data-id="${r}">${t}</button>`).join('')}</div></div>`;
+}
+function swapBox(e){
+  const d = DESC[e.exId] || {}, ch = l => (l || []).filter(x => exById(x).name !== 'Unbekannte Übung').map(x => `<button class="chip" data-act="swapTo" data-id="${x}">${esc(exById(x).name)}</button>`).join('');
+  return `<div class="swap">${d.ez && d.ez.length ? `<div class="muted small">Leichter</div><div class="rbtns">${ch(d.ez)}</div>` : ''}
+    ${d.hd && d.hd.length ? `<div class="muted small">Schwerer</div><div class="rbtns">${ch(d.hd)}</div>` : ''}
+    <div class="row" style="justify-content:flex-start;gap:8px"><button class="btn sm" data-act="swapPick">Aus der Liste</button><button class="btn sm" data-act="swapOpen">Abbrechen</button></div></div>`;
+}
+function swapTo(id){
+  const a = S.active, e = a && a.entries[a.cur]; if (!e || e.done.length) return;
+  const old = exById(e.exId), nx = exById(id); if (id === e.exId){ a.swapOpen = false; renderWorkout(); return; }
+  if (!e.swFrom) e.swFrom = e.exId;
+  if (e.swFrom === id) delete e.swFrom;
+  e.exId = id; if (nx.type !== old.type) e.target = nx.type === 'time' ? 30 : 8; if (!nx.weighted) e.kg = 0;
+  a.swapOpen = false; resetWV(); save('active'); renderWorkout();
+}
+/* Kurzversion: ca. zwei Drittel der Sätze, Pausen 60 % (mind. 45 s) */
+const shortItems = items => items.map(it => ({ ...it, sets: Math.max(1, Math.round((+it.sets || 3) * 0.67)), rest: Math.max(45, Math.round((+it.rest || S.settings.rest) * 0.6 / 5) * 5) }));
 function nextUnfinished(a){
   for (let k = 1; k <= a.entries.length; k++){ const i = (a.cur + k) % a.entries.length; if (a.entries[i].done.length < a.entries[i].sets) return i; }
   return a.cur;
@@ -1316,6 +1378,7 @@ function saveSet(){
   const kgIn = $('kgIn'); if (kgIn){ const k = parseNum(kgIn.value); wv.kg = isNaN(k) ? 0 : Math.max(0, k); }
   if (!(wv.v > 0)){ toast('Wert muss grösser als 0 sein'); return; }
   e.done.push({ v: wv.v, kg: exById(e.exId).weighted ? wv.kg : 0 });
+  a.lastRef = { i: a.cur, k: e.done.length - 1 }; a.swapOpen = false;
   const rest = e.rest || S.settings.rest;
   a.restEnd = Date.now() + rest * 1000; a.restTotal = rest; restBeeped = false;
   if (e.done.length >= e.sets){ const nx = nextUnfinished(a); if (nx !== a.cur){ a.cur = nx; resetWV(); } }
@@ -1349,7 +1412,8 @@ setInterval(tick, 250);
 function finishResult(){
   const a = S.active, notes = ($('finNotes') ? $('finNotes').value.trim() : '');
   // tg/ts/tk = geplantes Ziel, Sätze, kg (seit v9, für den Deload-Hinweis)
-  const entries = a.entries.filter(e => e.done.length).map(e => ({ exId: e.exId, sets: e.done.map(d => ({ v: d.v, kg: d.kg || 0 })), tg: e.target, ts: e.sets, tk: e.kg || 0 }));
+  // r = Bewertung (1 leicht, 2 passt, 3 schwer), sw = ursprüngliche Übung bei Tausch
+  const entries = a.entries.filter(e => e.done.length).map(e => ({ exId: e.exId, sets: e.done.map(d => d.r ? { v: d.v, kg: d.kg || 0, r: d.r } : { v: d.v, kg: d.kg || 0 }), tg: e.target, ts: e.sets, tk: e.kg || 0, ...(e.swFrom ? { sw: e.swFrom } : {}) }));
   const before = bests(), msgs = [], prog = [], deload = [];
   entries.forEach(e => {
     const bf = before[e.exId], ex = exById(e.exId); if (!bf) return;
@@ -1358,31 +1422,37 @@ function finishResult(){
     if (mk > 0 && mk > bf.maxKg) msgs.push(`Rekord ${esc(ex.name)}: +${fmtN(mk)} kg (vorher +${fmtN(bf.maxKg)} kg)`);
   });
   // Automatische Steigerung
-  if (a.planId && S.settings.autoProg){
+  if (a.planId && a.short) msgs.push('Kurzversion: Plan-Ziele bleiben unverändert');
+  if (a.planId && S.settings.autoProg && !a.short){
     const plan = S.plans.find(p => p.id === a.planId), day = plan && plan.days.find(d => d.id === a.dayId);
     if (day) a.entries.forEach(e => {
       if (e.planIdx == null) return;
       const it = day.items[e.planIdx]; if (!it || it.ladder || it.exId !== e.exId) return; // Leiter-Platzhalter: Fortschritt über die Leiter
       const ok = e.done.length >= e.sets && e.done.slice(0, e.sets).every(d => d.v >= e.target && (d.kg || 0) >= e.kg);
+      const rs = e.done.slice(0, e.sets).map(d => d.r || 0), easy = rs.filter(r => r === 1).length, hard = rs.filter(r => r === 3).length;
       if (!ok){
-        // Deload: dasselbe Ziel schon im letzten Training dieses Tages verfehlt → Senkung vorschlagen
+        // Deload: dasselbe Ziel schon im letzten Training dieses Tages verfehlt oder jetzt ≥ 2 Sätze «schwer» → Senkung vorschlagen
         if (!e.done.length) return;
         const prev = sortedSessions().find(s => s.type !== 'test' && s.planId === a.planId && s.dayId === a.dayId && s.entries.some(x => x.exId === e.exId && x.tg != null));
         const pe = prev && prev.entries.find(x => x.exId === e.exId && x.tg != null);
-        if (!pe || pe.tg !== e.target || (pe.tk || 0) !== (e.kg || 0)) return;
-        if (!(pe.sets.length < pe.ts || pe.sets.slice(0, pe.ts).some(d => d.v < pe.tg || (d.kg || 0) < (pe.tk || 0)))) return;
+        const twice = !!pe && pe.tg === e.target && (pe.tk || 0) === (e.kg || 0)
+          && (pe.sets.length < pe.ts || pe.sets.slice(0, pe.ts).some(d => d.v < pe.tg || (d.kg || 0) < (pe.tk || 0)));
+        if (!twice && hard < 2) return;
         const ex = exById(e.exId), from = { target: it.target, kg: it.kg || 0 }, to = { ...from };
         if (ex.weighted && from.kg > 0) to.kg = Math.max(0, from.kg - 2.5);
         else if (ex.type === 'time') to.target = Math.max(5, from.target - 5);
         else to.target = Math.max(1, from.target - 1);
-        if (to.target !== from.target || to.kg !== from.kg) deload.push({ planId: plan.id, dayId: day.id, i: e.planIdx, exId: e.exId, from, to });
+        if (to.target !== from.target || to.kg !== from.kg) deload.push({ planId: plan.id, dayId: day.id, i: e.planIdx, exId: e.exId, from, to, why: twice ? 'twice' : 'hard' });
         return;
       }
       const ex = exById(e.exId), from = { target: it.target, kg: it.kg || 0 };
-      if (ex.type === 'time'){ it.target = e.target + 5; msgs.push(`${esc(ex.name)}: nächstes Mal ${it.sets}×${it.target} s`); }
+      // Bewertung: ≥ 2 Sätze «schwer» → Ziel bleibt; ≥ 2 «leicht» und keiner schwer → doppelter Schritt
+      if (hard >= 2){ msgs.push(`${esc(ex.name)}: Ziel bleibt – als schwer bewertet`); return; }
+      const step = easy >= 2 ? 2 : 1, why = step > 1 ? ' (als leicht bewertet)' : '';
+      if (ex.type === 'time'){ it.target = e.target + 5 * step; msgs.push(`${esc(ex.name)}: nächstes Mal ${it.sets}×${it.target} s${why}`); }
       else if (ex.weighted && S.settings.weightProg && e.target >= (e.kg > 0 ? 10 : S.settings.repCap)){
         it.kg = e.kg + 2.5; it.target = 6; msgs.push(`${esc(ex.name)}: nächstes Mal ${it.sets}×6 mit +${fmtN(it.kg)} kg`);
-      } else { it.target = e.target + 1; it.kg = e.kg; msgs.push(`${esc(ex.name)}: nächstes Mal ${fmtTarget(ex, it)}`); }
+      } else { it.target = e.target + step; it.kg = e.kg; msgs.push(`${esc(ex.name)}: nächstes Mal ${fmtTarget(ex, it)}${why}`); }
       prog.push({ k: 'item', planId: plan.id, dayId: day.id, i: e.planIdx, exId: e.exId, from, to: { target: it.target, kg: it.kg || 0 } });
     });
   }
@@ -1390,14 +1460,18 @@ function finishResult(){
   LADDERS.forEach(l => {
     const idx = S.ladders[l.id] || 0, st = l.steps[idx]; if (!st) return;
     const e = entries.find(x => x.exId === st.ex); if (!e) return;
-    if (e.sets.filter(d => d.v >= st.target && d.kg >= st.kg).length >= st.sets){
+    // Erreicht: genug Sätze mit Ziel. Früher: ein Satz knapp darunter (−1 Wdh. bzw. −5 s), aber ≥ 2 Sätze «leicht» und keiner «schwer»
+    const met = e.sets.filter(d => d.v >= st.target && d.kg >= st.kg).length, tol = exById(st.ex).type === 'time' ? 5 : 1;
+    const near = e.sets.filter(d => d.v >= st.target - tol && d.kg >= st.kg).length;
+    const early = met < st.sets && met >= st.sets - 1 && near >= st.sets && e.sets.filter(d => d.r === 1).length >= 2 && !e.sets.some(d => d.r === 3);
+    if (met >= st.sets || early){
       S.ladders[l.id] = idx + 1; const nx = l.steps[idx + 1];
       prog.push({ k: 'ladder', id: l.id, from: idx, to: idx + 1 });
-      msgs.push(`Leiter ${esc(l.name)}: Stufe ${idx + 1} geschafft${nx ? ' – weiter mit ' + esc(exById(nx.ex).name) + ' ' + fmtTarget(exById(nx.ex), nx) : ' – Leiter abgeschlossen'}`);
+      msgs.push(`Leiter ${esc(l.name)}: Stufe ${idx + 1} geschafft${early ? ' (dank «leicht» eine Runde früher)' : ''}${nx ? ' – weiter mit ' + esc(exById(nx.ex).name) + ' ' + fmtTarget(exById(nx.ex), nx) : ' – Leiter abgeschlossen'}`);
     }
   });
   const sess = { id: uid(), date: new Date(a.startedAt).toISOString(), type: 'workout', planId: a.planId, dayId: a.dayId, dayName: a.dayName,
-    dur: Math.round((Date.now() - a.startedAt) / 1000), notes, entries };
+    dur: Math.round((Date.now() - a.startedAt) / 1000), notes, entries, ...(a.short ? { short: true } : {}) };
   if (prog.length) sess.prog = prog;
   return { sess, msgs, deload };
 }
@@ -1434,7 +1508,7 @@ function renderFinish(){
       <p class="muted" style="margin-top:0">${fmtDur(finResult.sess.dur)} · ${finResult.sess.entries.reduce((x, e) => x + e.sets.length, 0)} Sätze</p>
       ${finResult.msgs.length ? finResult.msgs.map(m => `<div class="ok-line">${m}</div>`).join('') : (finResult.deload.length ? '' : '<p class="muted">Gut gemacht. Beim nächsten Mal geht mehr.</p>')}
       ${finResult.deload.map((d, k) => { const ex = exById(d.exId), it = { sets: '', target: d.to.target, kg: d.to.kg };
-        return `<div class="ok-line" style="background:#2a230c"><b>${esc(ex.name)}</b>: Ziel zweimal in Folge verfehlt. Etwas leichter bringt dich oft schneller weiter.
+        return `<div class="ok-line" style="background:#2a230c"><b>${esc(ex.name)}</b>: ${d.why === 'hard' ? 'Ziel verfehlt und als schwer bewertet.' : 'Ziel zweimal in Folge verfehlt.'} Etwas leichter bringt dich oft schneller weiter.
           <div class="row" style="margin-top:8px;gap:8px;justify-content:flex-start">${d.applied ? `<span class="acc">Gesenkt auf ${fmtTarget(ex, { ...it, sets: (planItem(d) || {}).sets || '' })}</span>`
           : `<button class="btn sm" data-act="deloadApply" data-i="${k}">Ziel senken auf ${d.to.kg !== d.from.kg ? '+' + fmtN(d.to.kg) + ' kg' : d.to.target + unit(ex)}</button>`}</div></div>`; }).join('')}
       <div style="height:12px"></div><button class="btn-acc" data-act="finClose">Fertig</button>`;
@@ -1604,6 +1678,8 @@ document.addEventListener('click', ev => {
     case 'resume': openWorkout(); break;
     case 'selDay': selDayId = id; renderToday(); break;
     case 'start': { const p = activePlan(), d = p && p.days.find(x => x.id === id); if (d) beginWorkout(newActive(d.name, p.id, d.id, d.items.map(resolveItem))); break; }
+    case 'startShort': { const p = activePlan(), d = p && p.days.find(x => x.id === id); if (!d) break;
+      const na = newActive(d.name + ' (kurz)', p.id, d.id, shortItems(d.items.map(resolveItem))); na.short = true; beginWorkout(na); break; }
     case 'startFree': freeItems = []; renderFree(); openSheet('sheet-free'); break;
     case 'freeAdd': openPicker(exId => { const ex = exById(exId); freeItems.push({ exId, sets: 3, target: ex.type === 'time' ? 30 : 8, kg: 0 }); renderFree(); }); break;
     case 'freeDel': freeItems.splice(+el.dataset.i, 1); renderFree(); break;
@@ -1701,7 +1777,11 @@ document.addEventListener('click', ev => {
     case 'kgInc': case 'kgDec': { const k = parseNum($('kgIn').value); wv.kg = Math.max(0, (isNaN(k) ? 0 : k) + (act === 'kgInc' ? 2.5 : -2.5)); $('kgIn').value = fmtN(wv.kg); break; }
     case 'sw': if (sw){ stopSw(); } else { if (!(wv.v > 0)) break; sw = { start: Date.now(), dur: wv.v }; } renderWorkout(); break;
     case 'saveSet': saveSet(); break;
-    case 'delSet': if (a && confirm('Diesen Satz löschen?')){ a.entries[a.cur].done.splice(i, 1); save('active'); renderWorkout(); } break;
+    case 'delSet': if (a && confirm('Diesen Satz löschen?')){ a.entries[a.cur].done.splice(i, 1); a.lastRef = null; save('active'); renderWorkout(); } break;
+    case 'rate': { const L = a && a.lastRef, d = L && a.entries[L.i] && a.entries[L.i].done[L.k]; if (d){ d.r = d.r === +id ? undefined : +id; if (!d.r) delete d.r; save('active'); renderWorkout(); } break; }
+    case 'swapOpen': if (a){ a.swapOpen = !a.swapOpen; renderWorkout(); } break;
+    case 'swapTo': swapTo(id); break;
+    case 'swapPick': openPicker(exId => swapTo(exId), 'Übung tauschen'); break;
     case 'goEx': if (a){ a.cur = i; resetWV(); save('active'); renderWorkout(); window.requestAnimationFrame(() => { $('sheet-wo').scrollTop = 0; }); } break;
     case 'woAdd': openPicker(exId => { if (!S.active) return; const ex = exById(exId);
       S.active.entries.push({ exId, sets: 3, target: ex.type === 'time' ? 30 : 8, kg: 0, rest: null, planIdx: null, done: [] });
